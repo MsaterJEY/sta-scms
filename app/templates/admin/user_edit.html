@@ -23,7 +23,29 @@
   </div>
   <button class="btn btn-sta mt-3">บันทึก (ล้างคิวรอตรวจ)</button>
 </form></div></div></div>
-<div class="col-lg-5"><div class="card"><div class="card-header">ประวัติตำแหน่ง</div><ul class="list-group list-group-flush">
+<div class="col-lg-5">
+<div class="card mb-3" id="password"><div class="card-header"><i class="bi bi-key me-1"></i>รหัสผ่าน</div><div class="card-body">
+  {% if temp_password %}
+  <div class="alert alert-success mb-3">
+    <div class="small mb-1">รหัสผ่านชั่วคราวของ <b>{{ u|uname }}</b> (แสดงครั้งเดียว ปิดหน้านี้แล้วดูอีกไม่ได้)</div>
+    <div class="d-flex align-items-center gap-2">
+      <code class="temp-pw" id="tempPw">{{ temp_password }}</code>
+      <button type="button" class="btn btn-sm btn-outline-success" data-copy="#tempPw"><i class="bi bi-clipboard"></i> คัดลอก</button>
+    </div>
+    <div class="small mt-2">แจ้งผู้ใช้โดยตรง (ไม่โพสต์ในกลุ่ม) ให้เข้าสู่ระบบด้วย {{ u.student_code or u.email }} และรหัสนี้ ระบบจะบังคับให้ตั้งรหัสผ่านใหม่ทันที</div>
+  </div>
+  {% elif u.must_change_password %}
+  <div class="alert alert-warning small py-2">มีรหัสผ่านชั่วคราวที่ยังไม่ได้เปลี่ยน (ตั้งเมื่อ {{ u.temp_password_at|thaidate }}) ผู้ใช้ต้องตั้งรหัสใหม่เมื่อเข้าสู่ระบบ</div>
+  {% endif %}
+  <p class="small text-secondary mb-2">ใช้เมื่อผู้ใช้ลืมรหัสผ่าน: ระบบสุ่มรหัสชั่วคราวให้ รหัสเดิมจะใช้ไม่ได้ทันที บัญชีที่ถูกล็อกจะปลดล็อก และผู้ใช้ต้องตั้งรหัสใหม่เองเมื่อเข้าสู่ระบบ
+    <b>ควรตรวจตัวตน (เช่น บัตรนักศึกษา) ก่อนตั้งรหัสให้</b></p>
+  {% if u.status != 'ACTIVE' %}<div class="small text-danger mb-2">บัญชีนี้ถูกระงับ ต้องเปลี่ยนสถานะเป็น "ใช้งาน" ก่อน ผู้ใช้จึงจะเข้าสู่ระบบได้</div>{% endif %}
+  <form method="post">{{ m.csrf() }}
+    <button class="btn btn-outline-danger btn-sm" name="action" value="temp_password"
+            data-confirm="ตั้งรหัสผ่านชั่วคราวให้ {{ u|uname }}? รหัสผ่านเดิมจะใช้ไม่ได้ทันที"><i class="bi bi-arrow-repeat me-1"></i>ตั้งรหัสผ่านชั่วคราว</button>
+  </form>
+</div></div>
+<div class="card"><div class="card-header">ประวัติตำแหน่ง</div><ul class="list-group list-group-flush">
   {% for h in holds|sort(attribute='academic_year', reverse=True) %}<li class="list-group-item d-flex justify-content-between"><span>{{ positions.get(h.position_id, {}).get('name') }} · {{ h.academic_year }}</span>{{ m.badge(h.status) }}</li>
   {% else %}<li class="list-group-item small text-secondary">-</li>{% endfor %}</ul>
   <div class="card-body small text-secondary">เพิ่ม/สิ้นสุดตำแหน่งที่หน้า <a href="{{ url_for('admin.holders') }}">ผู้ถือตำแหน่งตามวาระ</a></div></div></div>

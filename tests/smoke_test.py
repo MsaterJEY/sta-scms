@@ -959,6 +959,30 @@ with app.app_context():
     check(not repo().all("home_banners") and "/static/img/banners/" in app.test_client().get("/").get_data(as_text=True),
           "deleting all banners restores the defaults")
 
+    print("== forgotten password: admin sets a temporary password")
+    tu = repo().where("users", student_code="406111011")[0]
+    check(asec.post(f"/admin/users/{tu['id']}", data={"action": "temp_password"}).status_code == 403, "only admin.manage can set temp passwords")
+    repo().update("users", tu["id"], {"failed_logins": 3, "locked_until": "2999-01-01T00:00:00+07:00"})
+    page = admin.post(f"/admin/users/{tu['id']}", data={"action": "temp_password"}).get_data(as_text=True)
+    temp = page.split('id="tempPw">')[1].split("<")[0]
+    tu2 = repo().get("users", tu["id"])
+    check(len(temp) == 10 and tu2["must_change_password"] and not tu2.get("locked_until") and tu2["failed_logins"] == 0,
+          "temp password shown once, account unlocked, must change")
+    check(temp not in admin.get(f"/admin/users/{tu['id']}").get_data(as_text=True), "temp password not shown again")
+    check(other.get("/app/").status_code == 302, "old session cannot reach the system until a new password is set")
+    tc = app.test_client()
+    check(tc.post("/login", data={"identifier": "406111011", "password": PW}).status_code == 200, "old password no longer works")
+    r = tc.post("/login", data={"identifier": "406111011", "password": temp})
+    r2 = tc.get("/app/")
+    check(r.status_code == 302 and r2.status_code == 302 and "/password/new" in r2.headers["Location"], "temp login is forced to set a new password")
+    check(tc.get("/").status_code == 200, "website still opens while a new password is pending")
+    tc.post("/password/new", data={"new_password": temp, "new_password2": temp})
+    tc.post("/password/new", data={"new_password": "abc12345", "new_password2": "abc12399"})
+    check(repo().get("users", tu["id"])["must_change_password"], "reusing temp or mismatched confirmation rejected")
+    tc.post("/password/new", data={"new_password": PW, "new_password2": PW})
+    check(not repo().get("users", tu["id"])["must_change_password"] and tc.get("/app/").status_code == 200, "new password set, system opens")
+    check(any(l.get("action") == "user.temp_password" and l.get("entity_id") == tu["id"] for l in repo().all("audit_logs")), "temp password audited")
+
     print("== home hero editor (admin + ADMIN_SEC)")
     check("พื้นที่ของนักศึกษา" in app.test_client().get("/").get_data(as_text=True), "home hero shows default text")
     get_ok(asec, "/manage/banners", "ADMIN_SEC opens the home page editor")

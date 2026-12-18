@@ -1,5 +1,9 @@
 """ผู้ดูแลระบบ: บัญชี ปีการศึกษา ผู้ถือตำแหน่ง โครงสร้าง ตารางสาขา การตั้งค่า สิทธิ์ Audit (ORG, PERM)"""
+import secrets
+
 from flask import Blueprint, abort, current_app, flash, redirect, render_template, request, url_for
+
+from werkzeug.security import generate_password_hash
 
 from ..db import repo
 from ..exports import dataset
@@ -74,7 +78,15 @@ def user_edit(uid):
     u = repo().get("users", uid)
     if not u:
         abort(404)
-    if request.method == "POST":
+    temp_password = None
+    if request.method == "POST" and request.form.get("action") == "temp_password":
+        # แสดงรหัสชั่วคราวในหน้านี้ครั้งเดียว (ไม่ redirect และไม่ใส่ใน flash เพื่อไม่ให้ค้างใน cookie)
+        temp_password = make_temp_password()
+        repo().update("users", uid, {"password_hash": generate_password_hash(temp_password), "must_change_password": True,
+                                     "failed_logins": 0, "locked_until": None, "temp_password_at": now_iso()})
+        audit("user.temp_password", "user", uid, note="ผู้ดูแลตั้งรหัสผ่านชั่วคราว ผู้ใช้ต้องตั้งรหัสใหม่เมื่อเข้าสู่ระบบ")
+        u = repo().get("users", uid)
+    elif request.method == "POST":
         f = request.form
         upd = {
             "first_name": f.get("first_name", "").strip(), "last_name": f.get("last_name", "").strip(),
@@ -98,7 +110,19 @@ def user_edit(uid):
     programs = sorted(repo().all("programs"), key=lambda p: p["id"])
     holds = repo().where("position_holders", user_id=uid)
     positions = {p["id"]: p for p in repo().all("positions")}
-    return render_template("admin/user_edit.html", u=u, programs=programs, holds=holds, positions=positions)
+    return render_template("admin/user_edit.html", u=u, programs=programs, holds=holds, positions=positions,
+                           temp_password=temp_password)
+
+
+TEMP_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789"  # ตัดตัวที่สับสนง่าย เช่น 0/O, 1/l/I
+
+
+def make_temp_password(length=10):
+    """รหัสผ่านชั่วคราวแบบสุ่ม อ่านง่าย มีทั้งตัวอักษรและตัวเลข"""
+    while True:
+        pw = "".join(secrets.choice(TEMP_ALPHABET) for _ in range(length))
+        if any(c.isdigit() for c in pw) and any(c.isalpha() for c in pw):
+            return pw
 
 
 # ---------- ปีการศึกษา ----------

@@ -194,3 +194,14 @@
     modal.show();
   });
 })();
+
+// ปุ่มคัดลอกข้อความในหน้า (data-copy="#id") เช่น รหัสผ่านชั่วคราว
+document.addEventListener('click', function (e) {
+  var btn = e.target.closest('[data-copy]');
+  if (!btn) return;
+  var el = document.querySelector(btn.dataset.copy);
+  if (!el || !navigator.clipboard) return;
+  navigator.clipboard.writeText(el.textContent.trim()).then(function () {
+    if (window.appToast) window.appToast('คัดลอกแล้ว');
+  });
+});

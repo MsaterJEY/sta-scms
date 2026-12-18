@@ -146,6 +146,30 @@ def login():
     return render_template("auth/login.html")
 
 
+@bp.route("/password/new", methods=["GET", "POST"])
+@login_required
+def new_password():
+    """หลังเข้าสู่ระบบด้วยรหัสผ่านชั่วคราวที่ผู้ดูแลตั้งให้ ต้องตั้งรหัสผ่านใหม่ก่อนใช้งาน"""
+    u = current_user()
+    if not u.get("must_change_password"):
+        return redirect(url_for("dashboard.index"))
+    if request.method == "POST":
+        pw = request.form.get("new_password") or ""
+        if len(pw) < 8:
+            flash("รหัสผ่านต้องยาวอย่างน้อย 8 ตัวอักษร", "danger")
+        elif pw != request.form.get("new_password2"):
+            flash("รหัสผ่านสองช่องไม่ตรงกัน", "danger")
+        elif check_password_hash(u.get("password_hash", ""), pw):
+            flash("ห้ามใช้รหัสผ่านชั่วคราวเป็นรหัสผ่านใหม่", "danger")
+        else:
+            repo().update("users", u["id"], {"password_hash": generate_password_hash(pw), "must_change_password": False,
+                                             "temp_password_at": None})
+            audit("user.change_password", "user", u["id"], note="ตั้งรหัสใหม่แทนรหัสชั่วคราว")
+            flash("ตั้งรหัสผ่านใหม่แล้ว", "success")
+            return redirect(_safe_next(request.args.get("next")))
+    return render_template("auth/new_password.html")
+
+
 @bp.route("/logout", methods=["POST"])
 def logout():
     session.clear()
@@ -172,7 +196,8 @@ def profile():
             elif len(request.form.get("new_password", "")) < 8:
                 flash("รหัสผ่านใหม่ต้องยาวอย่างน้อย 8 ตัวอักษร", "danger")
             else:
-                repo().update("users", u["id"], {"password_hash": generate_password_hash(request.form["new_password"])})
+                repo().update("users", u["id"], {"password_hash": generate_password_hash(request.form["new_password"]),
+                                                 "must_change_password": False, "temp_password_at": None})
                 audit("user.change_password", "user", u["id"])
                 flash("เปลี่ยนรหัสผ่านแล้ว", "success")
         return redirect(url_for("auth.profile"))

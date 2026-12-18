@@ -54,8 +54,12 @@ def create_app(config_object=Config, **overrides):
         ep = request.endpoint
         if ep is None or ep in OPEN_ENDPOINTS or ep.split(".")[0] in OPEN_BLUEPRINTS:
             return None
-        if not rbac.current_user():
+        u = rbac.current_user()
+        if not u:
             return rbac._to_login()
+        if u.get("must_change_password") and ep not in ("auth.new_password", "auth.logout"):
+            from flask import redirect, url_for
+            return redirect(url_for("auth.new_password", next=request.full_path if request.method == "GET" else None))
         return None
 
     @app.context_processor
