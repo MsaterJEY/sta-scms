@@ -160,14 +160,52 @@ def _safe_link(url):
 
 
 @bp.route("/banners", methods=["GET", "POST"])
-@permission_required("admin.manage", "ann.manage")
+@permission_required("admin.manage", "ann.manage", "site.manage")
 def banners():
-    from .public import banner_url, uploaded_banners
+    from .public import banner_url, home_hero, uploaded_banners
     rows = uploaded_banners(only_active=False)
     if request.method == "POST":
         f = request.form
         action = f.get("action")
         b = repo().get("home_banners", f.get("banner_id")) if f.get("banner_id") else None
+        if action == "hero":
+            old = repo().get("site_content", "home_hero") or {}
+            try:
+                dim = max(0, min(90, int(f.get("bg_dim") or 55)))
+            except ValueError:
+                dim = 55
+            data = {"title": f.get("hero_title", "").strip()[:80], "lead": f.get("hero_lead", "").strip()[:200],
+                    "sub": f.get("hero_sub", "").strip()[:200], "bg_path": old.get("bg_path"),
+                    "bg_dim": dim,
+                    "updated_by": current_user()["id"], "updated_at": now_iso()}
+            fs = request.files.get("hero_bg")
+            ok = True
+            if fs and fs.filename:
+                try:
+                    blob, ext, ctype = validate_upload(fs, images_only=True, allow_pdf=False)
+                except UploadError as e:
+                    flash(f"รูปพื้นหลัง: {e}", "danger")
+                    ok = False
+                else:
+                    if old.get("bg_path"):
+                        delete_file(old["bg_path"])
+                    data["bg_path"] = save_bytes("banners", blob, ext, ctype)
+            elif f.get("remove_bg") and old.get("bg_path"):
+                delete_file(old["bg_path"])
+                data["bg_path"] = None
+            if ok:
+                repo().set("site_content", "home_hero", data)
+                audit("site.hero_update", "site_content", "home_hero")
+                flash("บันทึกส่วนหัวหน้าแรกแล้ว", "success")
+            return redirect(url_for("announcements.banners"))
+        if action == "hero_reset":
+            old = repo().get("site_content", "home_hero") or {}
+            if old.get("bg_path"):
+                delete_file(old["bg_path"])
+            repo().delete("site_content", "home_hero")
+            audit("site.hero_reset", "site_content", "home_hero")
+            flash("คืนค่าส่วนหัวหน้าแรกเป็นค่าตั้งต้นแล้ว", "info")
+            return redirect(url_for("announcements.banners"))
         if action == "add":
             files = [x for x in request.files.getlist("image") if x and x.filename]
             if not files:
@@ -214,7 +252,7 @@ def banners():
         return redirect(url_for("announcements.banners"))
     for x in rows:
         x["url"] = banner_url(x)
-    return render_template("ann/banners.html", rows=rows, max_banners=MAX_BANNERS)
+    return render_template("ann/banners.html", rows=rows, max_banners=MAX_BANNERS, hero=home_hero())
 
 
 # ---------- FAQ (FAQ-01) ----------

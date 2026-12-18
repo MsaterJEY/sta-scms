@@ -15,13 +15,15 @@
 {% endmacro %}
 
 {% block hero %}
-<section class="home-hero">
+{% set can_site = me and (can('site.manage') or can('admin.manage') or can('ann.manage')) %}
+<section class="home-hero {{ 'has-bg' if hero.bg_url }}" {% if hero.bg_url %}style="--hero-bg: url('{{ hero.bg_url }}'); --hero-dim: {{ hero.bg_dim / 100 }}"{% endif %}>
+  {% if can_site %}<a class="btn btn-light btn-sm btn-pill hero-edit" href="{{ url_for('announcements.banners') }}"><i class="bi bi-pencil-square me-1"></i>แก้ไขส่วนนี้</a>{% endif %}
   <div class="container-xl">
     <div class="row align-items-center g-4 g-lg-5">
       <div class="col-lg-6">
-        <h1 class="home-hero-title">พื้นที่ของนักศึกษา</h1>
-        <p class="home-hero-lead">ร่วมสร้างสรรค์กิจกรรม พัฒนาศักยภาพ<br>เติบโตไปด้วยกันในรั้ว STA YRU</p>
-        <p class="home-hero-sub">เชื่อมโยงข่าวสาร กิจกรรม และบริการสำหรับนักศึกษาทุกคน</p>
+        <h1 class="home-hero-title">{{ hero.title }}</h1>
+        {% if hero.lead %}<p class="home-hero-lead">{% for line in hero.lead.splitlines() %}{{ line }}{% if not loop.last %}<br>{% endif %}{% endfor %}</p>{% endif %}
+        {% if hero.sub %}<p class="home-hero-sub">{{ hero.sub }}</p>{% endif %}
         <div class="d-flex flex-wrap gap-3 mt-4">
           <a class="btn btn-accent btn-pill btn-lg" href="{{ url_for('team.index') }}" {% if not me %}data-gate="login"{% endif %}>สำรวจกิจกรรม <i class="bi bi-arrow-right"></i></a>
           <a class="btn btn-outline-light btn-pill btn-lg" href="#services">บริการนักศึกษา</a>

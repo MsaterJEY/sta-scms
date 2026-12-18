@@ -593,3 +593,12 @@ body > .site-footer { flex-shrink: 0; }
 .sys-notice { display: flex; gap: .85rem; align-items: flex-start; background: #E9F3EC; border: 1px solid #CFE3D5; border-radius: .9rem; padding: .9rem 1rem; }
 .sys-notice > i { font-size: 1.4rem; color: var(--sta-primary); line-height: 1; margin-top: .1rem; }
 .service-tile .tile-lock { position: absolute; top: .45rem; right: .55rem; font-size: .7rem !important; color: var(--sta-muted); }
+
+/* ส่วนหัวหน้าแรก: รูปพื้นหลังที่ผู้ดูแลอัปโหลด + ปุ่มแก้ไข */
+.home-hero.has-bg { background: linear-gradient(135deg, rgba(6, 75, 53, var(--hero-dim, .55)) 0%, rgba(22, 122, 81, var(--hero-dim, .55)) 100%), var(--hero-bg) center / cover no-repeat, #064B35; }
+.home-hero.has-bg .home-hero-title, .home-hero.has-bg .home-hero-lead, .home-hero.has-bg .home-hero-sub { text-shadow: 0 2px 10px rgba(0, 0, 0, .35); }
+.hero-edit { position: absolute; top: 1rem; right: 1rem; z-index: 3; box-shadow: 0 4px 14px rgba(0, 0, 0, .18); }
+.hero-preview { padding: 1.5rem 1.25rem 3rem; border-radius: 1rem; }
+.hero-preview .home-hero-title { font-size: 1.6rem; }
+.hero-preview .home-hero-lead { font-size: 1.05rem; }
+.hero-preview .home-hero-sub { font-size: .85rem; }

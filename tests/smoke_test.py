@@ -954,6 +954,28 @@ with app.app_context():
     check(not repo().all("home_banners") and "/static/img/banners/" in app.test_client().get("/").get_data(as_text=True),
           "deleting all banners restores the defaults")
 
+    print("== home hero editor (admin + ADMIN_SEC)")
+    check("พื้นที่ของนักศึกษา" in app.test_client().get("/").get_data(as_text=True), "home hero shows default text")
+    get_ok(asec, "/manage/banners", "ADMIN_SEC opens the home page editor")
+    check(pres.get("/manage/banners").status_code == 403, "president cannot edit the home page")
+    check("แก้ไขส่วนนี้" in asec.get("/").get_data(as_text=True) and "แก้ไขส่วนนี้" not in stu.get("/").get_data(as_text=True)
+          and "แก้ไขส่วนนี้" not in app.test_client().get("/").get_data(as_text=True), "edit button on the hero only for editors")
+    check("/manage/banners" in asec.get("/app/").get_data(as_text=True), "ADMIN_SEC sidebar has the home page editor")
+    asec.post("/manage/banners", data={"action": "hero", "hero_title": "สโมสรของเรา", "hero_lead": "บรรทัดหนึ่ง" + chr(10) + "บรรทัดสอง",
+                                       "hero_sub": "ยินดีต้อนรับ", "bg_dim": "40", "hero_bg": (io.BytesIO(jpg), "bg.jpg")},
+              content_type="multipart/form-data")
+    hh = repo().get("site_content", "home_hero")
+    hp = app.test_client().get("/").get_data(as_text=True)
+    check(hh and hh["bg_path"] and hh["bg_dim"] == 40 and "สโมสรของเรา" in hp and "บรรทัดหนึ่ง<br>บรรทัดสอง" in hp
+          and "--hero-bg: url(" in hp and "/hero-bg?v=" in hp, "save hero text + background image")
+    check(app.test_client().get("/hero-bg").data == jpg, "hero background is public")
+    asec.post("/manage/banners", data={"action": "hero", "hero_title": "สโมสรของเรา", "remove_bg": "on"})
+    check(not repo().get("site_content", "home_hero")["bg_path"] and app.test_client().get("/hero-bg").status_code == 404, "remove hero background")
+    check(pres.post("/manage/banners", data={"action": "hero_reset"}).status_code == 403, "president cannot reset hero")
+    admin.post("/manage/banners", data={"action": "hero_reset"})
+    check(not repo().get("site_content", "home_hero") and "พื้นที่ของนักศึกษา" in app.test_client().get("/").get_data(as_text=True),
+          "reset hero to defaults")
+
     print("== organization chart")
     guest2 = app.test_client()
     check("ยังไม่มีข้อมูล" in get_ok(guest2, "/org/").get_data(as_text=True), "public org page, empty state")

@@ -1,10 +1,47 @@
 {% extends "base.html" %}
 {% import "macros.html" as m with context %}
-{% block title %}Banner หน้าแรก{% endblock %}
+{% block title %}จัดการหน้าแรก{% endblock %}
 {% block content %}
-{% call m.page_header('Banner หน้าแรก', 'รูปที่หมุนแสดงในกรอบด้านขวาของหน้าแรก เรียงตามลำดับในหน้านี้') %}
+{% call m.page_header('จัดการหน้าแรก', 'แก้ข้อความและรูปพื้นหลังส่วนหัว และรูป Banner ที่หมุนแสดงในกรอบด้านขวา') %}
 <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('public.home') }}" target="_blank">ดูหน้าแรก</a>
 {% endcall %}
+
+<div class="card mb-4"><div class="card-header fw-bold"><i class="bi bi-window me-1"></i>ส่วนหัวหน้าแรก (ข้อความและรูปพื้นหลัง)</div><div class="card-body">
+  <div class="row g-4">
+    <div class="col-lg-7">
+      <form method="post" enctype="multipart/form-data">{{ m.csrf() }}
+        <label class="form-label" for="ht">หัวข้อใหญ่</label>
+        <input class="form-control mb-2" id="ht" name="hero_title" maxlength="80" value="{{ hero.title }}" required>
+        <label class="form-label" for="hl">ข้อความรอง (ขึ้นบรรทัดใหม่ได้)</label>
+        <textarea class="form-control mb-2" id="hl" name="hero_lead" rows="2" maxlength="200">{{ hero.lead }}</textarea>
+        <label class="form-label" for="hs">ข้อความเล็ก</label>
+        <input class="form-control mb-3" id="hs" name="hero_sub" maxlength="200" value="{{ hero.sub }}">
+        <label class="form-label" for="hb">รูปพื้นหลัง (ไม่บังคับ)</label>
+        <input class="form-control mb-1" id="hb" type="file" name="hero_bg" accept="image/jpeg,image/png,image/webp">
+        <div class="form-text mb-2">JPG/PNG/WEBP ไม่เกิน {{ config.MAX_FILE_MB }} MB แนะนำรูปแนวนอน 1920×800 px ขึ้นไป ระบบจะทับด้วยสีเขียวโปร่งแสงให้อ่านข้อความได้ ถ้าไม่ใส่รูป จะใช้พื้นสีเขียวไล่เฉดแบบเดิม</div>
+        <label class="form-label" for="hd">ความเข้มของสีทับรูป: <span id="hdv">{{ hero.bg_dim }}</span>%</label>
+        <input class="form-range mb-2" id="hd" type="range" name="bg_dim" min="0" max="90" step="5" value="{{ hero.bg_dim }}" oninput="document.getElementById('hdv').textContent=this.value">
+        {% if hero.bg_url %}<div class="form-check mb-3"><input class="form-check-input" type="checkbox" name="remove_bg" id="hr"><label class="form-check-label" for="hr">ลบรูปพื้นหลัง (กลับไปใช้พื้นสีเขียว)</label></div>{% endif %}
+        <div class="d-flex flex-wrap gap-2">
+          <button class="btn btn-sta" name="action" value="hero">บันทึกส่วนหัว</button>
+          <button class="btn btn-outline-secondary" name="action" value="hero_reset" formnovalidate data-confirm="คืนข้อความและพื้นหลังส่วนหัวเป็นค่าตั้งต้น? รูปพื้นหลังที่อัปโหลดจะถูกลบ">คืนค่าตั้งต้น</button>
+        </div>
+      </form>
+    </div>
+    <div class="col-lg-5">
+      <div class="small text-secondary mb-1">ตัวอย่างปัจจุบัน</div>
+      <div class="hero-preview home-hero {{ 'has-bg' if hero.bg_url }}" {% if hero.bg_url %}style="--hero-bg: url('{{ hero.bg_url }}'); --hero-dim: {{ hero.bg_dim / 100 }}"{% endif %}>
+        <div class="container-xl">
+          <div class="home-hero-title">{{ hero.title }}</div>
+          {% if hero.lead %}<div class="home-hero-lead">{% for line in hero.lead.splitlines() %}{{ line }}{% if not loop.last %}<br>{% endif %}{% endfor %}</div>{% endif %}
+          {% if hero.sub %}<div class="home-hero-sub">{{ hero.sub }}</div>{% endif %}
+        </div>
+      </div>
+    </div>
+  </div>
+</div></div>
+
+<h2 class="h5 mb-3"><i class="bi bi-images me-1"></i>รูป Banner (กรอบด้านขวาของส่วนหัว)</h2>
 <div class="row g-3">
 <div class="col-lg-8">
   {% if not rows %}<div class="alert alert-info small">ยังไม่มีรูปที่อัปโหลด หน้าแรกจึงแสดงรูปตั้งต้นของระบบ 3 รูป เมื่ออัปโหลดรูปแรก รูปตั้งต้นจะไม่แสดงอีก</div>{% endif %}

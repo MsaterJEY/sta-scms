@@ -69,6 +69,33 @@ def home_banners():
     return [{"url": url_for("static", filename="img/banners/" + n), "title": "", "link": "", "default": True} for n in names]
 
 
+HERO_DEFAULT = {
+    "title": "พื้นที่ของนักศึกษา",
+    "lead": "ร่วมสร้างสรรค์กิจกรรม พัฒนาศักยภาพ\nเติบโตไปด้วยกันในรั้ว STA YRU",
+    "sub": "เชื่อมโยงข่าวสาร กิจกรรม และบริการสำหรับนักศึกษาทุกคน",
+    "bg_path": None, "bg_dim": 55,
+}
+
+
+def home_hero():
+    """ข้อความและรูปพื้นหลังส่วนหัวหน้าแรก (แก้ได้ที่หน้าจัดการหน้าแรก) ถ้ายังไม่ตั้ง ใช้ค่าตั้งต้น"""
+    h = dict(HERO_DEFAULT)
+    h.update({k: v for k, v in (repo().get("site_content", "home_hero") or {}).items() if v is not None and v != ""})
+    h["bg_url"] = None
+    if h.get("bg_path"):
+        h["bg_url"] = url_for("public.hero_bg", v=hashlib.md5(h["bg_path"].encode()).hexdigest()[:8])
+    return h
+
+
+@bp.route("/hero-bg")
+def hero_bg():
+    h = repo().get("site_content", "home_hero") or {}
+    if not h.get("bg_path"):
+        abort(404)
+    return Response(load_bytes(h["bg_path"]), mimetype=mimetype_for(h["bg_path"]),
+                    headers={"Cache-Control": "public, max-age=86400"})
+
+
 @bp.route("/banner/<bid>")
 def banner(bid):
     b = repo().get("home_banners", bid)
@@ -89,7 +116,7 @@ def home():
     from .join import is_open as join_is_open
     join_rounds = [r for r in repo().where("join_rounds", status="OPEN") if join_is_open(r)]
     return render_template("public/home.html", anns=anns, notices=notices, cats=cats, rounds=rounds, join_rounds=join_rounds,
-                           open_positions=open_positions, banners=home_banners(),
+                           open_positions=open_positions, banners=home_banners(), hero=home_hero(),
                            gallery=[a for a in all_anns if a.get("cover_path")][:4],
                            team_events=open_events())
 
