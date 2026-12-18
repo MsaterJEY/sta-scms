@@ -140,6 +140,11 @@ def anon_quota_take(user_id):
 @bp.route("/")
 @login_required
 def index():
+    return index_page()
+
+
+def index_page(form=None):
+    """หน้าคำร้อง: ฝั่งซ้ายฟอร์มส่งคำร้อง ฝั่งขวาคำร้องของฉัน (ทีมงานเห็นคิวคำร้องด้านบน)"""
     u = current_user()
     mine = sorted(repo().where("tickets", submitter_id=u["id"]), key=lambda t: t.get("created_at", ""), reverse=True)
     queue = []
@@ -157,7 +162,11 @@ def index():
             queue = [t for t in queue if t.get("status") == f]
         queue.sort(key=lambda t: (t.get("status") == "CLOSED", t.get("created_at", "")))
     cats = {c["id"]: c for c in repo().all("ticket_categories")}
-    return render_template("tkt/index.html", mine=mine, queue=queue, cats=cats, status=request.args.get("status"))
+    can_submit = u.get("account_type") == "SCI"
+    return render_template("tkt/index.html", mine=mine, queue=queue, cats=cats, status=request.args.get("status"),
+                           can_submit=can_submit, form=form or {}, sent=request.args.get("sent"),
+                           form_cats=[c for c in cats.values() if c.get("is_active", True)] if can_submit else [],
+                           board_positions=complaint_positions() if can_submit else [])
 
 
 @bp.route("/new", methods=["GET", "POST"])
@@ -167,20 +176,19 @@ def new():
     if u.get("account_type") != "SCI":
         flash("ส่งคำร้องได้เฉพาะนักศึกษาคณะวิทยาศาสตร์ฯ", "danger")
         return redirect(url_for("tickets.index"))
-    cats = [c for c in repo().all("ticket_categories") if c.get("is_active", True)]
     board_positions = complaint_positions()
     if request.method == "POST":
         f = request.form
         cat = repo().get("ticket_categories", f.get("category_id"))
         if not cat or not f.get("title", "").strip() or not f.get("detail", "").strip():
             flash("กรุณาเลือกประเภท และกรอกหัวข้อ/รายละเอียด", "danger")
-            return redirect(url_for("tickets.new"))
+            return index_page(form=f)
         allowed = {p["id"] for p in board_positions}
         targets = [p for p in f.getlist("target_position_ids") if p in allowed]
         anonymous = bool(f.get("is_anonymous"))
         if anonymous and not anon_quota_take(u["id"]):
             flash("วันนี้ส่งเรื่องนิรนามครบจำนวนที่กำหนดแล้ว กรุณาส่งใหม่ในวันถัดไป หรือส่งแบบระบุตัวตน", "danger")
-            return redirect(url_for("tickets.new"))
+            return index_page(form=f)
         routing = route_ticket(targets)
         files = []
         if not anonymous:  # TKT-21 เรื่องนิรนามไม่เปิดให้แนบไฟล์ (กัน metadata ระบุตัวตน)
@@ -219,9 +227,9 @@ def new():
         if anonymous:
             session["anon_tickets"] = list(set((session.get("anon_tickets") or []) + [tid]))[-20:]
             return render_template("tkt/anon_created.html", code=data["tracking_code"], pin=pin, tid=tid)
-        flash(f"ส่งคำร้องแล้ว รหัสติดตาม {data['tracking_code']}", "success")
-        return redirect(url_for("tickets.detail", tid=tid))
-    return render_template("tkt/form.html", cats=cats, board_positions=board_positions)
+        flash(f"ส่งคำร้องแล้ว รหัสติดตาม {data['tracking_code']} ดูสถานะได้ในรายการคำร้องของฉัน", "success")
+        return redirect(url_for("tickets.index", sent=tid))
+    return redirect(url_for("tickets.index") + "#ticketForm")  # ฟอร์มอยู่ในหน้าคำร้องแล้ว
 
 
 @bp.route("/track")

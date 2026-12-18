@@ -6,7 +6,6 @@
 <form class="d-flex gap-1" action="{{ url_for('tickets.track') }}"><input class="form-control form-control-sm" name="code" placeholder="รหัสติดตาม"><button class="btn btn-sm btn-outline-secondary">ค้นหา</button></form>
 <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('tickets.anon') }}">ติดตามเรื่องนิรนาม</a>
 {% if can('tkt.handle') or can('tkt.view') or can('tkt.escalated') or can('report.view') %}<a class="btn btn-sm btn-outline-secondary" href="{{ url_for('tickets.stats') }}">สถิติ</a>{% endif %}
-{% if me.account_type == 'SCI' %}<a class="btn btn-sm btn-sta" href="{{ url_for('tickets.new') }}"><i class="bi bi-plus"></i> ส่งคำร้อง</a>{% endif %}
 {% endcall %}
 {% if queue or can('tkt.handle') or can('tkt.view') %}
 <h2 class="h6">คิวคำร้อง</h2>
@@ -19,10 +18,28 @@
     <td>{{ m.badge(t.status) }}{% if t.overdue %} <span class="badge text-bg-danger">เกิน SLA</span>{% endif %}</td><td class="small">{{ 'รับเรื่องได้' if t.level == 'handle' else 'ดูอย่างเดียว' }}</td></tr>
   {% else %}<tr><td colspan="6">{{ m.empty() }}</td></tr>{% endfor %}</tbody></table></div></div>
 {% endif %}
-<h2 class="h6">คำร้องของฉัน</h2>
-<p class="small text-secondary">เรื่องที่ส่งแบบนิรนามไม่แสดงในรายการนี้ เพราะระบบไม่เก็บว่าใครเป็นผู้ส่ง ให้ใช้ปุ่ม "ติดตามเรื่องนิรนาม"</p>
+<div class="row g-4">
+{% if can_submit %}<div class="col-lg-6">{% include "tkt/_form.html" %}</div>{% endif %}
+<div class="{{ 'col-lg-6' if can_submit else 'col-12' }}">
+<h2 class="h6">คำร้องของฉัน <span class="badge rounded-pill text-bg-light border">{{ mine|length }}</span></h2>
+<p class="small text-secondary">กดที่เรื่องเพื่อดูรายละเอียดและการตอบกลับ · เรื่องที่ส่งแบบนิรนามไม่แสดงในรายการนี้ เพราะระบบไม่เก็บว่าใครเป็นผู้ส่ง ให้ใช้ปุ่ม "ติดตามเรื่องนิรนาม"</p>
 <div class="card"><ul class="list-group list-group-flush">
-  {% for t in mine %}<a class="list-group-item list-group-item-action d-flex justify-content-between" href="{{ url_for('tickets.detail', tid=t.id) }}">
-    <span>{{ t.title }}<div class="small text-secondary">{{ t.tracking_code }} · {{ t.created_at|thaidate }}{% if t.is_anonymous %} · นิรนาม{% endif %}</div></span>{{ m.badge(t.status) }}</a>
+  {% for t in mine %}<a class="list-group-item list-group-item-action d-flex justify-content-between gap-2 {{ 'tk-new' if t.id == sent }}" href="{{ url_for('tickets.detail', tid=t.id) }}">
+    <span>{% if t.id == sent %}<span class="badge text-bg-success me-1">เพิ่งส่ง</span>{% endif %}{{ t.title }}<div class="small text-secondary">{{ t.tracking_code }} · {{ cats.get(t.category_id, {}).get('name', '') }} · {{ t.created_at|thaidate }}{% if t.is_anonymous %} · นิรนาม{% endif %}</div></span>{{ m.badge(t.status) }}</a>
   {% else %}<li class="list-group-item">{{ m.empty('ยังไม่มีคำร้อง') }}</li>{% endfor %}</ul></div>
+</div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+{% if can_submit %}
+<script>
+(function () {
+  var box = document.getElementById('anon'), note = document.getElementById('anonNote'), files = document.getElementById('tkFiles');
+  if (!box) return;
+  function sync() { note.hidden = !box.checked; files.hidden = box.checked; if (box.checked) files.querySelector('input').value = ''; }
+  box.addEventListener('change', sync); sync();
+})();
+</script>
+{% endif %}
 {% endblock %}

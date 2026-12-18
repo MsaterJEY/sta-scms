@@ -16,5 +16,5 @@
   {% endfor %}
 </div>
 {% else %}{{ m.empty('ยังไม่มีคำถาม') }}{% endfor %}
-<div class="mt-4 small text-secondary">ไม่พบคำตอบ? <a href="{{ url_for('tickets.new') }}">ส่งคำร้องถึงสโมสร</a></div>
+<div class="mt-4 small text-secondary">ไม่พบคำตอบ? <a href="{{ url_for('tickets.index') }}">ส่งคำร้องถึงสโมสร</a></div>
 {% endblock %}

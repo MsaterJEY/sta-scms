@@ -1,0 +1,20 @@
+{# ฟอร์มส่งคำร้อง (อยู่ในหน้าคำร้อง ฝั่งซ้าย) form = ค่าที่กรอกไว้ เมื่อส่งไม่ผ่าน #}
+<div class="card" id="ticketForm"><div class="card-header fw-bold"><i class="bi bi-pencil-square me-1"></i>ส่งคำร้อง / ร้องเรียน / ข้อเสนอแนะ</div><div class="card-body">
+<form method="post" action="{{ url_for('tickets.new') }}" enctype="multipart/form-data">{{ m.csrf() }}
+  <label class="form-label" for="tkCat">ประเภท</label>
+  <select class="form-select mb-2" id="tkCat" name="category_id" required>{% for c in form_cats %}<option value="{{ c.id }}" {% if form.get('category_id') == c.id %}selected{% endif %}>{{ c.name }}</option>{% endfor %}</select>
+  <label class="form-label" for="tkTitle">หัวข้อ</label><input class="form-control mb-2" id="tkTitle" name="title" maxlength="200" required value="{{ form.get('title', '') }}">
+  <label class="form-label" for="tkDetail">รายละเอียด</label><textarea class="form-control mb-2" id="tkDetail" name="detail" rows="6" required>{{ form.get('detail', '') }}</textarea>
+  <div id="tkFiles"><label class="form-label" for="tkFileIn">ไฟล์แนบ (ไม่บังคับ)</label><input class="form-control mb-1" id="tkFileIn" type="file" name="files" multiple data-max-files="3" accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.txt">
+  <div class="form-text mb-3">ไม่เกิน 3 ไฟล์ ไฟล์ละไม่เกิน {{ config.MAX_FILE_MB|int }} MB (รูปภาพย่อให้อัตโนมัติ){% if form %} · ถ้าเคยเลือกไฟล์ไว้ กรุณาเลือกใหม่{% endif %}</div></div>
+  {% set picked = form.getlist('target_position_ids') if form.getlist is defined else [] %}
+  <details class="mb-3" {% if picked %}open{% endif %}><summary class="small">เรื่องนี้ร้องเรียนผู้ถือตำแหน่งในบอร์ดบริหาร?</summary>
+    <div class="small text-secondary my-2">ระบบจะซ่อนเรื่องจากผู้ถือตำแหน่งที่เลือก และส่งให้ผู้รับเรื่องที่เหมาะสมโดยอัตโนมัติ</div>
+    <div class="alert alert-secondary small py-2">เรื่องร้องเรียนนายกสโมสรไม่รับผ่านระบบนี้ ให้เสนอที่ประชุมบอร์ดบริหาร</div>
+    <div style="columns:2">{% for p in board_positions %}<div class="form-check small"><input class="form-check-input" type="checkbox" name="target_position_ids" value="{{ p.id }}" id="tp{{ p.id }}" {% if p.id in picked %}checked{% endif %}><label class="form-check-label" for="tp{{ p.id }}">{{ p.name }}</label></div>{% endfor %}</div>
+  </details>
+  <div class="form-check mb-2"><input class="form-check-input" type="checkbox" name="is_anonymous" id="anon" {% if form.get('is_anonymous') %}checked{% endif %}><label class="form-check-label" for="anon">ส่งแบบนิรนาม (ระบบไม่เก็บว่าใครเป็นผู้ส่ง)</label></div>
+  <div class="alert alert-warning small" id="anonNote" hidden>ส่งแบบนิรนามแล้วระบบไม่สามารถระบุตัวตนได้ หากต้องการให้ติดต่อกลับ ให้ส่งแบบระบุตัวตน และเก็บรหัสติดตามกับ PIN ไว้ให้ดี — ถ้า PIN หายจะเข้าเรื่องเดิมไม่ได้ ระบบแจ้งเตือนคุณไม่ได้ และเรื่องนิรนามแนบไฟล์ไม่ได้</div>
+  <div class="form-check mb-3"><input class="form-check-input" type="checkbox" id="cs" required><label class="form-check-label small" for="cs">ยินยอมให้ใช้ข้อมูลเพื่อตรวจสอบและแก้ไขปัญหา</label></div>
+  <button class="btn btn-sta">ส่งคำร้อง</button>
+</form></div></div>

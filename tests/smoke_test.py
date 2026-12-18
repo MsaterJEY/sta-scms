@@ -460,9 +460,16 @@ with app.app_context():
     eqh.post("/equipment/settings", data={"action": "rules", "max_loan_days": 7, "late_fine_per_item": 0})
 
     print("== tickets (TKT)")
-    get_ok(stu, "/tickets/new")
-    stu.post("/tickets/new", data={"category_id": "GENERAL", "title": "แอร์เสีย", "detail": "ห้อง 201"})
+    tp_ = get_ok(stu, "/tickets/").get_data(as_text=True)
+    check('id="ticketForm"' in tp_ and "คำร้องของฉัน" in tp_ and 'action="/tickets/new"' in tp_, "ticket form and my tickets on one page")
+    check("/tickets/" in stu.get("/tickets/new").headers.get("Location", ""), "old /tickets/new opens the combined page")
+    check('id="ticketForm"' not in other.get("/tickets/").get_data(as_text=True), "non-science users see no ticket form")
+    bad = stu.post("/tickets/new", data={"category_id": "GENERAL", "title": "ค้างไว้", "detail": ""}).get_data(as_text=True)
+    check('value="ค้างไว้"' in bad and not repo().where("tickets", title="ค้างไว้"), "invalid form keeps typed values on the same page")
+    r = stu.post("/tickets/new", data={"category_id": "GENERAL", "title": "แอร์เสีย", "detail": "ห้อง 201"})
     t1 = repo().where("tickets", title="แอร์เสีย")[0]
+    check(r.headers["Location"].endswith(f"/tickets/?sent={t1['id']}") and "เพิ่งส่ง" in stu.get(r.headers["Location"]).get_data(as_text=True),
+          "after sending, back to the same page with the new ticket marked")
     check(t1["handler_roles"] == ["ADMIN_SEC", "PRES_SEC"], "normal routing")
     other.post("/tickets/new", data={"category_id": "GENERAL", "title": "x", "detail": "x"})
     check(not repo().where("tickets", title="x"), "OTHER_MRU cannot submit ticket")
@@ -530,7 +537,7 @@ with app.app_context():
     check(not repo().where("tickets", title="นิรนามเกินโควตา") and stu_id not in str(repo().all("ticket_anon_quota")),
           "anonymous daily quota enforced without storing user id")
     # เรื่องร้องเรียนนายกไม่รับผ่านระบบ (TKT-04, TKT-16, TKT-17)
-    form_html = stu.get("/tickets/new").get_data(as_text=True)
+    form_html = stu.get("/tickets/").get_data(as_text=True)
     check('value="PRES"' not in form_html and "เรื่องร้องเรียนนายกสโมสรไม่รับผ่านระบบนี้" in form_html, "PRES not selectable, notice shown")
     stu.post("/tickets/new", data={"category_id": "COMPLAINT", "title": "ร้องเรียนนายก", "detail": "...", "target_position_ids": ["PRES"]})
     t3 = repo().where("tickets", title="ร้องเรียนนายก")[0]
