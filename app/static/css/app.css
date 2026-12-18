@@ -578,3 +578,18 @@ body > .site-footer { flex-shrink: 0; }
 .join-dl dt i { color: var(--sta-secondary); margin-right: .25rem; }
 .join-dl dd { margin: 0; font-weight: 500; overflow-wrap: anywhere; }
 @media (prefers-reduced-motion: reduce) { .join-card { transition: none; } }
+
+/* ===== แยก 2 ระบบ: หน้าเว็บไซต์สโมสร / ระบบบริหารสโมสร ===== */
+.sys-top { border-top: 3px solid var(--sta-primary); }
+.sys-top .brand-name { font-size: 1.08rem; }
+.sys-badge { display: inline-block; font-size: .62rem; font-weight: 700; letter-spacing: .04em; color: #fff; background: var(--sta-primary); border-radius: .35rem; padding: .05rem .4rem; margin-right: .25rem; vertical-align: 1px; }
+.side-foot a { color: inherit; text-decoration: none; }
+.side-foot a:hover { color: var(--sta-primary); }
+.gate-card { border: 0; border-radius: 1.1rem; }
+.gate-ico { width: 3.4rem; height: 3.4rem; margin: 0 auto .9rem; border-radius: 50%; background: #E9F3EC; color: var(--sta-primary); display: flex; align-items: center; justify-content: center; font-size: 1.5rem; }
+.gate-list { list-style: none; padding: .75rem 1rem; margin: 0; background: #F6F8F6; border-radius: .75rem; }
+.gate-list li { display: flex; gap: .6rem; align-items: center; padding: .2rem 0; }
+.gate-list i { color: var(--sta-primary); }
+.sys-notice { display: flex; gap: .85rem; align-items: flex-start; background: #E9F3EC; border: 1px solid #CFE3D5; border-radius: .9rem; padding: .9rem 1rem; }
+.sys-notice > i { font-size: 1.4rem; color: var(--sta-primary); line-height: 1; margin-top: .1rem; }
+.service-tile .tile-lock { position: absolute; top: .45rem; right: .55rem; font-size: .7rem !important; color: var(--sta-muted); }

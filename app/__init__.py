@@ -1,11 +1,23 @@
 """STA-SCMS ระบบบริหารจัดการสโมสรนักศึกษาคณะวิทยาศาสตร์เทคโนโลยีและการเกษตร"""
-from flask import Flask, render_template
+from flask import Flask, render_template, request
 from flask_wtf.csrf import CSRFProtect
 
 from .config import Config
 from .db import init_repo, repo
 
 csrf = CSRFProtect()
+
+SITE_NAME = "สโมสรนักศึกษาคณะวิทยาศาสตร์ เทคโนโลยีและการเกษตร"
+SYSTEM_NAME = "ระบบบริหารสโมสรนักศึกษา"
+
+# หน้าที่ใช้หน้าตาเว็บไซต์สโมสร (ไม่มีแถบเมนูระบบ) นอกจาก blueprint public ทั้งหมด
+WEBSITE_ENDPOINTS = {"org.index", "auth.login", "auth.register", "auth.setup", "tickets.anon"}
+# เปิดได้โดยไม่ต้องเข้าสู่ระบบ: หน้าเว็บไซต์ รูปที่หน้าเว็บใช้ และ endpoint ที่ตรวจสิทธิ์เอง (webhook, cron, เรื่องนิรนาม)
+OPEN_BLUEPRINTS = {"public", "static"}
+OPEN_ENDPOINTS = WEBSITE_ENDPOINTS | {
+    "static", "auth.parse_code", "auth.logout", "org.chart", "org.photo", "announcements.cover", "team.cover",
+    "tickets.detail", "tickets.action", "line.webhook", "cron.daily",
+}
 
 
 def create_app(config_object=Config, **overrides):
@@ -36,9 +48,20 @@ def create_app(config_object=Config, **overrides):
     app.jinja_env.filters["uname"] = display_name
     app.jinja_env.filters["extract"] = lambda key, mapping: mapping.get(key, key)
 
+    @app.before_request
+    def system_gate():
+        """แยก 2 ระบบ: หน้าเว็บไซต์สโมสร (ใครก็ดูได้) กับระบบบริหารสโมสร (ต้องเข้าสู่ระบบ)"""
+        ep = request.endpoint
+        if ep is None or ep in OPEN_ENDPOINTS or ep.split(".")[0] in OPEN_BLUEPRINTS:
+            return None
+        if not rbac.current_user():
+            return rbac._to_login()
+        return None
+
     @app.context_processor
     def inject():
         u = rbac.current_user()
+        ep = request.endpoint or ""
         unread = 0
         if u:
             unread = len(repo().where("notifications", user_id=u["id"], is_read=False))
@@ -53,6 +76,10 @@ def create_app(config_object=Config, **overrides):
             "db_backend": app.config.get("DB_BACKEND"),
             "STATUS": STATUS_LABELS,
             "footer_year": utils.now().year,
+            # web = หน้าเว็บไซต์สโมสร, system = ระบบบริหารสโมสร (มีแถบเมนูด้านข้าง)
+            "site_mode": "system" if u and ep and ep not in WEBSITE_ENDPOINTS and ep.split(".")[0] != "public" else "web",
+            "SITE_NAME": SITE_NAME,
+            "SYSTEM_NAME": SYSTEM_NAME,
         }
 
     @app.errorhandler(403)

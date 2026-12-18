@@ -23,7 +23,7 @@
         <p class="home-hero-lead">ร่วมสร้างสรรค์กิจกรรม พัฒนาศักยภาพ<br>เติบโตไปด้วยกันในรั้ว STA YRU</p>
         <p class="home-hero-sub">เชื่อมโยงข่าวสาร กิจกรรม และบริการสำหรับนักศึกษาทุกคน</p>
         <div class="d-flex flex-wrap gap-3 mt-4">
-          <a class="btn btn-accent btn-pill btn-lg" href="{{ url_for('team.index') }}">สำรวจกิจกรรม <i class="bi bi-arrow-right"></i></a>
+          <a class="btn btn-accent btn-pill btn-lg" href="{{ url_for('team.index') }}" {% if not me %}data-gate="login"{% endif %}>สำรวจกิจกรรม <i class="bi bi-arrow-right"></i></a>
           <a class="btn btn-outline-light btn-pill btn-lg" href="#services">บริการนักศึกษา</a>
         </div>
       </div>
@@ -57,12 +57,12 @@
   <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
     <div>
       <h2 class="home-h2 mb-1">บริการสำหรับนักศึกษา</h2>
-      <div class="text-secondary small">เข้าถึงบริการที่ต้องการได้อย่างรวดเร็ว</div>
+      <div class="text-secondary small">บริการที่มีไอคอน <i class="bi bi-lock"></i> ใช้งานผ่าน {{ SYSTEM_NAME }} (ต้องเข้าสู่ระบบ)</div>
     </div>
   </div>
   <div class="service-tiles">
     {% for icon, key, label, link in [
-      ('pencil-square', 'svc.register', 'ลงทะเบียน', reg_url),
+      ('pencil-square', 'svc.register', 'สมัครสมาชิก' if not me else 'สมัครทีมงาน', reg_url),
       ('bag', 'svc.shop', 'ร้านค้าสโมสร', url_for('public.coming_soon', key='shop')),
       ('box-seam', 'svc.borrow', 'ยืม-คืนอุปกรณ์', url_for('equipment.catalog')),
       ('people', 'svc.team', 'สมัครทีมงาน', url_for('team.index')),
@@ -70,9 +70,10 @@
       ('person-badge', 'svc.recruit', 'รับสมัครกรรมการ', url_for('join.index')),
       ('door-open', 'svc.rooms', 'จองใช้ห้อง', url_for('public.coming_soon', key='rooms')),
       ('question-circle', 'svc.faq', 'ช่วยเหลือ', url_for('public.faq'))] %}
-    <a class="service-tile" href="{{ link }}">
+    {% set locked = link.startswith(('/equipment', '/team', '/tickets', '/join')) %}
+    <a class="service-tile position-relative" href="{{ link }}" {% if not me and (locked or key == 'svc.register') %}data-gate="{{ 'register' if key == 'svc.register' else 'login' }}"{% endif %}>
       <i class="bi bi-{{ icon }}"></i>
-      <span data-i18n="{{ key }}">{{ label }}</span>
+      <span {% if not (key == 'svc.register' and not me) %}data-i18n="{{ key }}"{% endif %}>{{ label }}</span>{% if locked and not me %}<i class="bi bi-lock-fill tile-lock" aria-label="ต้องเข้าสู่ระบบ"></i>{% endif %}
     </a>
     {% endfor %}
   </div>

@@ -1,10 +1,24 @@
 {% extends "base.html" %}
 {% import "macros.html" as m with context %}
-{% block title %}ลงทะเบียน{% endblock %}
+{% block title %}สมัครสมาชิก{% endblock %}
+{% macro sys_notice(action) %}
+<div class="sys-notice mb-4">
+  <i class="bi bi-shield-lock"></i>
+  <div class="small">
+    <div class="fw-bold mb-1">คุณกำลัง{{ action }}เพื่อใช้ {{ SYSTEM_NAME }}คณะวิทยาศาสตร์ฯ (STA-SCMS)</div>
+    ระบบนี้สำหรับทีมงานสโมสรและนักศึกษาที่ใช้บริการ เช่น ยืม-คืนอุปกรณ์ สมัครกรรมการ/ทีมงาน และยื่นคำร้อง
+    {% if request.args.get('next') %}<div class="mt-1 text-success-emphasis"><i class="bi bi-info-circle me-1"></i>หน้าที่คุณเปิดอยู่ในระบบบริหารสโมสร กรุณาเข้าสู่ระบบก่อน</div>{% endif %}
+    <div class="mt-1">ถ้าต้องการดูข่าวสารเท่านั้น <a href="{{ url_for('public.home') }}">กลับหน้าเว็บไซต์สโมสร</a></div>
+  </div>
+</div>
+{% endmacro %}
 {% block content %}
-<div class="card mx-auto" style="max-width:640px">
+<div class="mx-auto" style="max-width:640px">
+{{ sys_notice("สมัครสมาชิก") }}
+<div class="card">
   <div class="card-body p-4">
-    <h1 class="h4 mb-3">ลงทะเบียนเข้าใช้งาน</h1>
+    <h1 class="h4 mb-1">สมัครสมาชิก</h1>
+    <div class="small text-secondary mb-3">สร้างบัญชีเพื่อใช้ {{ SYSTEM_NAME }} · มีบัญชีแล้ว? <a href="{{ url_for('auth.login') }}">เข้าสู่ระบบ</a></div>
     <form method="post" autocomplete="on">
       {{ m.csrf() }}
       <div class="mb-3">
@@ -41,9 +55,10 @@
         <input class="form-check-input" type="checkbox" name="consent" id="consent" required>
         <label class="form-check-label" for="consent">ข้าพเจ้ายินยอมให้เก็บและใช้ข้อมูลตามวัตถุประสงค์ข้างต้น</label>
       </div>
-      <button class="btn btn-sta w-100">ลงทะเบียน</button>
+      <button class="btn btn-sta w-100">สมัครสมาชิก</button>
     </form>
   </div>
+</div>
 </div>
 {% endblock %}
 {% block scripts %}

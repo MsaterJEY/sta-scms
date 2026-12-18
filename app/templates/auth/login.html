@@ -1,10 +1,24 @@
 {% extends "base.html" %}
 {% import "macros.html" as m with context %}
 {% block title %}เข้าสู่ระบบ{% endblock %}
+{% macro sys_notice(action) %}
+<div class="sys-notice mb-4">
+  <i class="bi bi-shield-lock"></i>
+  <div class="small">
+    <div class="fw-bold mb-1">คุณกำลัง{{ action }}เพื่อใช้ {{ SYSTEM_NAME }}คณะวิทยาศาสตร์ฯ (STA-SCMS)</div>
+    ระบบนี้สำหรับทีมงานสโมสรและนักศึกษาที่ใช้บริการ เช่น ยืม-คืนอุปกรณ์ สมัครกรรมการ/ทีมงาน และยื่นคำร้อง
+    {% if request.args.get('next') %}<div class="mt-1 text-success-emphasis"><i class="bi bi-info-circle me-1"></i>หน้าที่คุณเปิดอยู่ในระบบบริหารสโมสร กรุณาเข้าสู่ระบบก่อน</div>{% endif %}
+    <div class="mt-1">ถ้าต้องการดูข่าวสารเท่านั้น <a href="{{ url_for('public.home') }}">กลับหน้าเว็บไซต์สโมสร</a></div>
+  </div>
+</div>
+{% endmacro %}
 {% block content %}
-<div class="card mx-auto" style="max-width:420px">
+<div class="mx-auto" style="max-width:460px">
+{{ sys_notice("เข้าสู่ระบบ") }}
+<div class="card">
   <div class="card-body p-4">
-    <h1 class="h4 mb-3 text-center">เข้าสู่ระบบ</h1>
+    <h1 class="h4 mb-1 text-center">เข้าสู่ระบบ</h1>
+    <div class="text-center small text-secondary mb-3">{{ SYSTEM_NAME }}</div>
     <form method="post">
       {{ m.csrf() }}
       <div class="mb-3"><label class="form-label">รหัสนักศึกษา หรืออีเมล</label>
@@ -13,8 +27,9 @@
         <input class="form-control" type="password" name="password" required autocomplete="current-password"></div>
       <button class="btn btn-sta w-100">เข้าสู่ระบบ</button>
     </form>
-    <div class="text-center small mt-3">ยังไม่มีบัญชี? <a href="{{ url_for('auth.register') }}">ลงทะเบียน</a></div>
+    <div class="text-center small mt-3">ยังไม่มีบัญชี? <a href="{{ url_for('auth.register', next=request.args.get('next')) }}">สมัครสมาชิก</a></div>
     <div class="text-center small text-secondary mt-2">ลืมรหัสผ่าน กรุณาติดต่อผู้ดูแลระบบสโมสร</div>
   </div>
+</div>
 </div>
 {% endblock %}

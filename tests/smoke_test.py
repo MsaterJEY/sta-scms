@@ -59,6 +59,17 @@ with app.app_context():
     for u in ["/", "/news", "/faq", "/login", "/register"]:
         get_ok(pub, u)
     check(pub.get("/app/").status_code == 302, "dashboard requires login")
+    print("== two systems: club website vs management system")
+    for u in ["/equipment/", "/team/", "/join/", "/tickets/", "/documents/", "/members/"]:
+        check(pub.get(u).status_code == 302, f"guest sent to login: {u}")
+    for u in ["/org/", "/tickets/anon", "/news", "/faq"]:
+        check(pub.get(u).status_code == 200, f"website page open to guests: {u}")
+    hp = pub.get("/").get_data(as_text=True)
+    check('id="sideMenu"' not in hp and 'data-gate="login"' in hp and 'data-gate="register"' in hp and 'id="sysGate"' in hp,
+          "website shows only login/register (with system notice) and no system sidebar")
+    lp = pub.get("/login?next=/equipment/").get_data(as_text=True)
+    check("ระบบบริหารสโมสรนักศึกษา" in lp and "กรุณาเข้าสู่ระบบก่อน" in lp and "กลับหน้าเว็บไซต์สโมสร" in lp, "login page explains the management system")
+    check("สมัครสมาชิก" in pub.get("/register").get_data(as_text=True), "register page renamed to สมัครสมาชิก")
     check(pub.get("/setup?token=tok").status_code == 200, "setup page with token")
     check(pub.get("/setup").status_code == 404, "setup hidden without token")
 
@@ -94,6 +105,11 @@ with app.app_context():
     for c in (stu, eqh, avp, pres):
         get_ok(c, "/app/")
         get_ok(c, "/profile")
+    ap = stu.get("/app/").get_data(as_text=True)
+    check('id="sideMenu"' in ap and "sys-top" in ap and "หน้าเว็บไซต์สโมสร" in ap and "| ระบบบริหารสโมสรนักศึกษา</title>" in ap,
+          "management system has its own header, sidebar and title")
+    hp = stu.get("/").get_data(as_text=True)
+    check('id="sideMenu"' not in hp and 'id="sysGate"' not in hp and 'href="/app/"' in hp, "members on the website get a button into the system")
     r = admin.get("/export/users?fmt=tsv")
     check(r.status_code == 200 and "รหัสนักศึกษา\t" in r.get_data(as_text=True), "export users TSV header")
     r = admin.get("/export/users?fmt=csv")
@@ -593,7 +609,8 @@ with app.app_context():
     tev = repo().where("team_events", title="งานทดสอบทีม")[0]
     tid = tev["id"]
     check(r.status_code == 302 and tev["status"] == "WAITING", "create team event (waiting)")
-    check(guest.get(f"/team/{tid}").status_code == 404, "waiting event hidden from public")
+    check(guest.get(f"/team/{tid}").status_code == 302 and stu.get(f"/team/{tid}").status_code == 404,
+          "team pages need login (management system); waiting event hidden from members")
     ph.post(f"/team/manage/{tid}/status", data={"action": "OPEN"})
     check(repo().get("team_events", tid)["status"] == "WAITING", "cannot open without positions")
     ph.post(f"/team/manage/{tid}/positions", data={"name": "พิธีกร", "division_id": "ADMIN", "quota": "9", "applicant_type": "ALL",
@@ -619,7 +636,8 @@ with app.app_context():
     ph.post(f"/team/manage/{wid}/finish", data={"open_now": "1"})
     check(repo().get("team_events", wid)["status"] == "OPEN", "wizard finish opens event")
     ph.post(f"/team/manage/{wid}/status", data={"action": "delete"})
-    check("งานทดสอบทีม" in guest.get("/team/").get_data(as_text=True), "public sees open team event")
+    check("งานทดสอบทีม" in stu.get("/team/").get_data(as_text=True), "members see open team event")
+    check("/login?next=/team/" in guest.get("/team/").headers.get("Location", ""), "guest is sent to login for the team page")
     def cov(fill):
         return (io.BytesIO(jpg[:4] + fill * 200), "c.jpg")
     base = {"title": "งานทดสอบทีม", "start_date": "2026-12-01"}
@@ -632,7 +650,7 @@ with app.app_context():
     check(url1 != url2 and ph.get(url2).data != img1, "replacing cover without ticking remove changes image and its URL")
     ph.post(f"/team/manage/{tid}/edit", data=dict(base, remove_cover="on"))
     check(not repo().get("team_events", tid).get("cover_path"), "remove cover")
-    check("กรุณาเข้าสู่ระบบก่อนสมัคร" in get_ok(guest, f"/team/{tid}").get_data(as_text=True), "guest must log in to apply")
+    check(guest.get(f"/team/{tid}").status_code == 302, "guest must log in to see/apply")
     check(guest.post(f"/team/position/{tp['id']}/apply").status_code == 302 and not repo().where("team_applications", event_id=tid),
           "guest cannot apply")
     ph.post(f"/team/position/{tp['id']}/apply", data={})
@@ -1152,7 +1170,8 @@ with app.app_context():
 
     print("== committee/subcommittee application module (ported from Apps Script)")
     guest3 = app.test_client()
-    check("ยังไม่มีรอบรับสมัคร" in get_ok(guest3, "/join/").get_data(as_text=True), "public join page, empty")
+    check(guest3.get("/join/").status_code == 302, "join pages are in the management system (login required)")
+    check("ยังไม่มีรอบรับสมัคร" in get_ok(stu, "/join/").get_data(as_text=True), "join page, empty")
     check(stu.get("/join/manage").status_code == 403 and guest3.get("/join/manage").status_code == 302, "join management is staff only")
     check(eqh.get("/join/manage/new").status_code == 403, "only rec.manage creates rounds")
     ph.post("/join/manage/new", data={"title": "รับสมัครคณะกรรมการ 2569", "kind": "COMM", "academic_year": 2569, "min_year": 2, "max_year": 4,
@@ -1162,13 +1181,15 @@ with app.app_context():
     js_ = repo().where("join_rounds", kind="SUBCOMM")[0]
     check(jc["status"] == "WAITING" and (js_["min_year"], js_["max_year"]) == (1, 1) and len(js_["units"]) == 12,
           "rounds created; subcommittee defaults to year 1 and the original 12 units")
-    check(guest3.get(f"/join/{jc['id']}").status_code == 404, "waiting round hidden from public")
+    check(stu.get(f"/join/{jc['id']}").status_code == 404, "waiting round hidden from members")
     for rr in (jc, js_):
         ph.post(f"/join/manage/{rr['id']}/status", data={"action": "OPEN"})
-    pg = get_ok(guest3, "/join/").get_data(as_text=True)
+    pg = get_ok(stu, "/join/").get_data(as_text=True)
     check("รับสมัครคณะกรรมการ 2569" in pg and "ชั้นปีที่ 2-4" in pg and "ชั้นปีที่ 1" in pg, "public page lists open rounds with year rules")
     check("รับสมัครคณะกรรมการ 2569" in guest3.get("/").get_data(as_text=True), "home shows open join rounds")
-    get_ok(guest3, f"/join/{jc['id']}", "public application form (no login)")
+    check(guest3.get(f"/join/{jc['id']}").status_code == 302, "guest must log in to open the application form")
+    guest3 = client_for("406111011")  # สมาชิกที่เข้าสู่ระบบแล้ว (ไม่ใช่ทีมงาน) เป็นผู้กรอกใบสมัคร
+    get_ok(guest3, f"/join/{jc['id']}", "application form (member)")
     base_app = {"prefix": "นาย", "first_name": "สมชาย", "last_name": "ใจดี", "student_code": "406765101", "program_code": "65",
                 "line_id": "somchai", "unit": "ฝ่ายสื่อ", "experience": "เคยเป็นประธานรุ่น", "consent": "1"}
 

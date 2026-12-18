@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="csrf-token" content="{{ csrf_token() }}">
   <meta name="max-file-mb" content="{{ config.MAX_FILE_MB }}">
-  <title>{% block title %}สโมสรนักศึกษา วทก.{% endblock %} | STA-SCMS</title>
+  <title>{% block title %}หน้าหลัก{% endblock %} | {{ SYSTEM_NAME if site_mode == 'system' else SITE_NAME }}</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
@@ -16,6 +16,24 @@
   {% block head %}{% endblock %}
 </head>
 <body>
+{% macro user_menu() %}
+<li class="nav-item dropdown">
+  <a class="nav-link dropdown-toggle" href="#" data-bs-toggle="dropdown"><span class="avatar">{{ (me.first_name or me.email or '?')[:1]|upper }}</span><span class="user-name">{{ me.first_name or me.email }}</span></a>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><a class="dropdown-item" href="{{ url_for('dashboard.index') }}"><i class="bi bi-grid me-2"></i>{{ SYSTEM_NAME }}</a></li>
+    <li><a class="dropdown-item" href="{{ url_for('auth.profile') }}"><i class="bi bi-person me-2"></i>ข้อมูลของฉัน</a></li>
+    {% if config.LINE_CHANNEL_ACCESS_TOKEN and config.LINE_CHANNEL_SECRET %}<li><a class="dropdown-item" href="{{ url_for('line.settings') }}"><i class="bi bi-line me-2"></i>แจ้งเตือนทาง LINE</a></li>{% endif %}
+    <li><a class="dropdown-item" href="{{ url_for('public.home') }}"><i class="bi bi-globe2 me-2"></i>หน้าเว็บไซต์สโมสร</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li>
+      <form method="post" action="{{ url_for('auth.logout') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="dropdown-item text-danger"><i class="bi bi-box-arrow-right me-2"></i>ออกจากระบบ</button>
+      </form>
+    </li>
+  </ul>
+</li>
+{% endmacro %}
 <div class="topline small">
   <div class="container-xl d-flex flex-wrap align-items-center justify-content-between gap-2">
     <div class="d-flex flex-wrap align-items-center column-gap-3">
@@ -36,12 +54,37 @@
   </div>
 </div>
 
-{% set guest_or_sci = not me or me.account_type == 'SCI' %}
+{% set portal = site_mode == 'system' %}
 {% set staff_menu = me and (can('rec.approve') or can('eqp.self_approve') or can('eqp.manage') or can('ann.manage') or can('ann.draft') or can('faq.manage') or can('report.view') or can('eqp.report') or can('delegation.manage') or can('doc.upload') or can('team.manage') or can('team.delete') or 'BOARD' in my_roles or 'COMM' in my_roles or 'SUBCOMM' in my_roles or 'ADVISOR' in my_roles) %}
-{% set portal = me and request.endpoint not in ('public.home', 'public.news', 'public.news_detail', 'public.faq', 'public.coming_soon', 'org.index', 'join.index', 'join.apply', 'join.done', 'join.status') and not portal_off %}
-<nav class="navbar {{ 'navbar-expand portal-top' if portal else 'navbar-expand-lg' }} topbar sticky-top shadow-sm">
-  <div class="{{ 'container-fluid px-3 px-lg-4' if portal else 'container-xl' }}">
-    {% if portal %}<button class="btn btn-side-toggle d-lg-none" type="button" data-bs-toggle="offcanvas" data-bs-target="#sideMenu" aria-controls="sideMenu" aria-label="เปิดเมนู"><i class="bi bi-list"></i></button>{% endif %}
+{% if portal %}
+{# ===== ระบบบริหารสโมสรนักศึกษา (สำหรับสมาชิกที่เข้าสู่ระบบแล้ว) ===== #}
+<nav class="navbar navbar-expand portal-top topbar sys-top sticky-top shadow-sm">
+  <div class="container-fluid px-3 px-lg-4">
+    <button class="btn btn-side-toggle d-lg-none" type="button" data-bs-toggle="offcanvas" data-bs-target="#sideMenu" aria-controls="sideMenu" aria-label="เปิดเมนู"><i class="bi bi-list"></i></button>
+    <a class="navbar-brand brand d-flex align-items-center gap-2" href="{{ url_for('dashboard.index') }}">
+      <img src="{{ url_for('static', filename='img/LogoSmo69.png') }}" alt="" width="46" height="46">
+      <span class="brand-text">
+        <span class="brand-name">{{ SYSTEM_NAME }}</span>
+        <span class="brand-sub">คณะวิทยาศาสตร์ เทคโนโลยีและการเกษตร</span>
+        <span class="brand-uni"><span class="sys-badge">STA-SCMS</span> สำหรับทีมงานและผู้ใช้บริการสโมสร</span>
+      </span>
+    </a>
+    <ul class="navbar-nav ms-auto align-items-center gap-1">
+      <li class="nav-item d-none d-sm-block"><a class="nav-link" href="{{ url_for('public.home') }}" title="ไปหน้าเว็บไซต์สโมสร"><i class="bi bi-globe2"></i><span class="d-none d-md-inline ms-1">หน้าเว็บไซต์สโมสร</span></a></li>
+      <li class="nav-item d-none d-lg-block"><span class="nav-sep"></span></li>
+      <li class="nav-item">
+        <a class="nav-link position-relative" href="{{ url_for('dashboard.notifications') }}" aria-label="แจ้งเตือน">
+          <i class="bi bi-bell"></i>{% if unread_count %}<span class="badge rounded-pill bg-danger ms-1">{{ unread_count }}</span>{% endif %}
+        </a>
+      </li>
+      {{ user_menu() }}
+    </ul>
+  </div>
+</nav>
+{% else %}
+{# ===== หน้าเว็บไซต์สโมสรนักศึกษา (ทุกคนดูได้) ===== #}
+<nav class="navbar navbar-expand-lg topbar sticky-top shadow-sm">
+  <div class="container-xl">
     <a class="navbar-brand brand d-flex align-items-center gap-2" href="{{ url_for('public.home') }}">
       <img src="{{ url_for('static', filename='img/LogoSmo69.png') }}" alt="" width="52" height="52">
       <span class="brand-text">
@@ -50,70 +93,28 @@
         <span class="brand-uni">มหาวิทยาลัยราชภัฏยะลา</span>
       </span>
     </a>
-    {% if not portal %}<button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#nav" aria-label="เมนู">
+    <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#nav" aria-label="เมนู">
       <span class="navbar-toggler-icon"></span>
-    </button>{% endif %}
+    </button>
     <div class="collapse navbar-collapse" id="nav">
       <ul class="navbar-nav nav-pills ms-auto align-items-lg-center gap-lg-1">
-        <li class="nav-item {{ 'd-none d-md-block' if portal }}"><a class="nav-link {% if request.endpoint == 'public.home' %}active{% endif %}" href="{{ url_for('public.home') }}" data-i18n="nav.home">หน้าหลัก</a></li>
-        {% if not portal %}
-        <li class="nav-item"><a class="nav-link {% if request.blueprint == 'equipment' %}active{% endif %}" href="{{ url_for('equipment.catalog') }}" data-i18n="nav.equipment">อุปกรณ์</a></li>
-        <li class="nav-item dropdown">
-          <a class="nav-link dropdown-toggle" href="#" data-bs-toggle="dropdown" data-i18n="nav.org">องค์กร</a>
-          <ul class="dropdown-menu dropdown-menu-lg-end dropdown-scroll">
-            <li><a class="dropdown-item" href="{{ url_for('org.index') }}"><i class="bi bi-diagram-3 me-2"></i>โครงสร้างองค์กร</a></li>
-            <li><a class="dropdown-item" href="{{ url_for('public.news') }}"><i class="bi bi-megaphone me-2"></i>ข่าวประกาศ</a></li>
-            {% if true %}
-            <li><a class="dropdown-item" href="{{ url_for('join.index') }}"><i class="bi bi-person-badge me-2"></i>รับสมัครกรรมการ</a></li>
-            {% if activities_on %}<li><a class="dropdown-item" href="{{ url_for('activities.index') }}"><i class="bi bi-calendar-event me-2"></i>กิจกรรมและทีมงาน</a></li>{% endif %}
-            {% endif %}
-            <li><a class="dropdown-item" href="{{ url_for('team.index') }}"><i class="bi bi-people me-2"></i>รับสมัครทีมงานกิจกรรม</a></li>
-            {% if me %}
-            <li><hr class="dropdown-divider"></li>
-            <li><a class="dropdown-item" href="{{ url_for('dashboard.index') }}"><i class="bi bi-grid me-2"></i>{{ 'งานสโมสรและผู้ดูแลระบบ' if staff_menu or can('admin.manage') or can('admin.holders') else 'หน้าของฉัน' }}</a></li>
-            {% endif %}
-          </ul>
-        </li>
-        <li class="nav-item dropdown">
-          <a class="nav-link dropdown-toggle {% if request.endpoint == 'public.faq' or request.blueprint == 'tickets' %}active{% endif %}" href="#" data-bs-toggle="dropdown" data-i18n="nav.help">ช่วยเหลือ</a>
-          <ul class="dropdown-menu dropdown-menu-lg-end">
-            <li><a class="dropdown-item" href="{{ url_for('public.faq') }}"><i class="bi bi-question-circle me-2"></i>คำถามที่พบบ่อย</a></li>
-            {% if guest_or_sci or can('tkt.handle') or can('tkt.view') or can('tkt.escalated') %}
-            <li><a class="dropdown-item" href="{{ url_for('tickets.index') }}"><i class="bi bi-chat-left-text me-2"></i>คำร้อง/ร้องเรียน</a></li>
-            {% endif %}
-          </ul>
-        </li>
-        {% endif %}
+        <li class="nav-item"><a class="nav-link {% if request.endpoint == 'public.home' %}active{% endif %}" href="{{ url_for('public.home') }}" data-i18n="nav.home">หน้าหลัก</a></li>
+        <li class="nav-item"><a class="nav-link {% if request.endpoint in ('public.news', 'public.news_detail') %}active{% endif %}" href="{{ url_for('public.news') }}">ข่าวประกาศ</a></li>
+        <li class="nav-item"><a class="nav-link {% if request.endpoint == 'org.index' %}active{% endif %}" href="{{ url_for('org.index') }}">โครงสร้างองค์กร</a></li>
+        <li class="nav-item"><a class="nav-link {% if request.endpoint == 'public.faq' %}active{% endif %}" href="{{ url_for('public.faq') }}">คำถามที่พบบ่อย</a></li>
         <li class="nav-item d-none d-lg-block"><span class="nav-sep"></span></li>
         {% if me %}
-        <li class="nav-item">
-          <a class="nav-link position-relative" href="{{ url_for('dashboard.notifications') }}" aria-label="แจ้งเตือน">
-            <i class="bi bi-bell"></i>{% if unread_count %}<span class="badge rounded-pill bg-danger ms-1">{{ unread_count }}</span>{% endif %}
-          </a>
-        </li>
-        <li class="nav-item dropdown">
-          <a class="nav-link dropdown-toggle" href="#" data-bs-toggle="dropdown"><span class="avatar">{{ (me.first_name or me.email or '?')[:1]|upper }}</span><span class="user-name">{{ me.first_name or me.email }}</span></a>
-          <ul class="dropdown-menu dropdown-menu-end">
-            <li><a class="dropdown-item" href="{{ url_for('dashboard.index') }}">หน้าของฉัน</a></li>
-            <li><a class="dropdown-item" href="{{ url_for('team.my') }}">ใบสมัครทีมงานของฉัน</a></li>
-            <li><a class="dropdown-item" href="{{ url_for('auth.profile') }}">ข้อมูลของฉัน</a></li>
-            {% if config.LINE_CHANNEL_ACCESS_TOKEN and config.LINE_CHANNEL_SECRET %}<li><a class="dropdown-item" href="{{ url_for('line.settings') }}">แจ้งเตือนทาง LINE</a></li>{% endif %}
-            <li><hr class="dropdown-divider"></li>
-            <li>
-              <form method="post" action="{{ url_for('auth.logout') }}">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <button class="dropdown-item text-danger">ออกจากระบบ</button>
-              </form>
-            </li>
-          </ul>
-        </li>
+        <li class="nav-item"><a class="btn btn-sta btn-pill px-3 ms-lg-1" href="{{ url_for('dashboard.index') }}"><i class="bi bi-grid me-1"></i>{{ SYSTEM_NAME }}</a></li>
+        {{ user_menu() }}
         {% else %}
-        <li class="nav-item"><a class="btn btn-sta btn-pill px-4 ms-lg-1" href="{{ url_for('auth.login') }}" data-i18n="nav.login">เข้าสู่ระบบ</a></li>
+        <li class="nav-item"><a class="btn btn-outline-success btn-pill px-3 ms-lg-1 my-1 my-lg-0" href="{{ url_for('auth.register') }}" data-gate="register">สมัครสมาชิก</a></li>
+        <li class="nav-item"><a class="btn btn-sta btn-pill px-4 ms-lg-1" href="{{ url_for('auth.login') }}" data-gate="login" data-i18n="nav.login">เข้าสู่ระบบ</a></li>
         {% endif %}
       </ul>
     </div>
   </div>
 </nav>
+{% endif %}
 
 {% block hero %}{% endblock %}
 {% if portal %}<div class="portal">
@@ -172,13 +173,42 @@
       <hr class="footer-line">
       <div class="text-center small" data-i18n="foot.copy2">© {{ footer_year }} สโมสรนักศึกษาคณะวิทยาศาสตร์ เทคโนโลยีและการเกษตร มหาวิทยาลัยราชภัฏยะลา</div>
       <div class="text-center footer-links mt-2">
-        <a href="{{ url_for('org.index') }}">โครงสร้างองค์กร</a> · <a href="{{ url_for('public.news') }}">ข่าวประกาศ</a> · <a href="{{ url_for('equipment.catalog') }}" data-i18n="svc.borrow">ยืม-คืน</a> ·
-        <a href="{{ url_for('team.index') }}">สมัครทีมงาน</a> · <a href="{{ url_for('tickets.index') }}">คำร้อง</a> · <a href="{{ url_for('public.faq') }}" data-i18n="svc.faq">คำถามที่พบบ่อย</a>
+        {% if portal %}
+        <a href="{{ url_for('dashboard.index') }}">{{ SYSTEM_NAME }}</a> · <a href="{{ url_for('public.home') }}">หน้าเว็บไซต์สโมสร</a> · <a href="{{ url_for('public.faq') }}" data-i18n="svc.faq">คำถามที่พบบ่อย</a>
+        {% else %}
+        <a href="{{ url_for('public.news') }}">ข่าวประกาศ</a> · <a href="{{ url_for('org.index') }}">โครงสร้างองค์กร</a> · <a href="{{ url_for('public.faq') }}" data-i18n="svc.faq">คำถามที่พบบ่อย</a> ·
+        <a href="{{ url_for('dashboard.index') if me else url_for('auth.login') }}" {% if not me %}data-gate="login"{% endif %}>{{ SYSTEM_NAME }}</a>
+        {% endif %}
       </div>
     </div>
   </div>
 </footer>
 
+{% if not me and not portal %}
+<div class="modal fade" id="sysGate" tabindex="-1" aria-labelledby="sysGateTitle" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content gate-card">
+      <div class="modal-body p-4 text-center">
+        <div class="gate-ico"><i class="bi bi-shield-lock"></i></div>
+        <h2 class="h5 mb-2" id="sysGateTitle">เข้าสู่ {{ SYSTEM_NAME }}?</h2>
+        <p class="text-secondary small mb-3">คุณกำลังจะ<b data-gate-verb>เข้าสู่ระบบ</b>เพื่อใช้ <b>{{ SYSTEM_NAME }}คณะวิทยาศาสตร์ฯ (STA-SCMS)</b>
+          ซึ่งเป็นระบบสำหรับทีมงานสโมสรและนักศึกษาที่ใช้บริการสโมสร</p>
+        <ul class="gate-list small text-start mb-3">
+          <li><i class="bi bi-box-seam"></i>ยืม-คืนอุปกรณ์</li>
+          <li><i class="bi bi-person-badge"></i>สมัครกรรมการ/อนุกรรมการ และทีมงานกิจกรรม</li>
+          <li><i class="bi bi-chat-left-text"></i>ยื่นคำร้อง/ร้องเรียน และติดตามสถานะ</li>
+          <li><i class="bi bi-briefcase"></i>งานของทีมงานสโมสรและผู้ดูแลระบบ</li>
+        </ul>
+        <p class="small text-secondary mb-4">ถ้าต้องการอ่านข่าวสารหรือดูข้อมูลสโมสร ไม่ต้องเข้าสู่ระบบ</p>
+        <div class="d-grid gap-2">
+          <a class="btn btn-sta btn-pill" href="{{ url_for('auth.login') }}" data-gate-go>ใช่ ไปหน้าเข้าสู่ระบบ</a>
+          <button type="button" class="btn btn-light btn-pill" data-bs-dismiss="modal">ไม่ใช่ ดูหน้าเว็บไซต์ต่อ</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endif %}
 <div class="toast-container position-fixed bottom-0 end-0 p-3">
   <div id="appToast" class="toast align-items-center text-bg-dark border-0" role="status" aria-live="polite">
     <div class="d-flex"><div class="toast-body" id="appToastBody"></div>

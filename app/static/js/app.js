@@ -176,3 +176,21 @@
     method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf }, body: JSON.stringify(data),
   });
 })();
+
+// ถามก่อนออกจากหน้าเว็บไซต์ไปยังระบบบริหารสโมสร (เข้าสู่ระบบ/สมัครสมาชิก)
+(function () {
+  var box = document.getElementById('sysGate');
+  if (!box || !window.bootstrap) return;
+  var modal = bootstrap.Modal.getOrCreateInstance(box);
+  var go = box.querySelector('[data-gate-go]'), verb = box.querySelector('[data-gate-verb]');
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest('a[data-gate]');
+    if (!a || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    e.preventDefault();
+    var reg = a.dataset.gate === 'register';
+    go.href = a.getAttribute('href');
+    go.textContent = reg ? 'ใช่ ไปหน้าสมัครสมาชิก' : 'ใช่ ไปหน้าเข้าสู่ระบบ';
+    verb.textContent = reg ? 'สมัครสมาชิก' : 'เข้าสู่ระบบ';
+    modal.show();
+  });
+})();
