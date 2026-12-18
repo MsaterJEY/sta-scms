@@ -105,7 +105,8 @@ html[data-fs="l"] { font-size: 18px; }
 .team-thumb { position: relative; height: 8.5rem; background: linear-gradient(135deg, var(--sta-primary-dark), var(--sta-primary)); color: rgba(255,255,255,.6); display: flex; align-items: center; justify-content: center; font-size: 2.6rem; overflow: hidden; }
 .team-thumb img { width: 100%; height: 100%; object-fit: cover; }
 .team-thumb-sm { width: 5.5rem; height: 5.5rem; flex: 0 0 5.5rem; border-radius: .6rem; font-size: 1.8rem; }
-.team-badge-l, .team-badge-r { position: absolute; top: .6rem; }
+.team-badge-l, .team-badge-r { position: absolute; top: .6rem; font-size: .75rem; padding: .35em .7em; box-shadow: 0 2px 8px rgba(0, 0, 0, .15); }
+.team-badge-l .bi { font-size: .6em; vertical-align: .15em; }
 .team-badge-l { left: .6rem; } .team-badge-r { right: .6rem; }
 .team-tags { display: flex; flex-wrap: wrap; gap: .3rem; margin-top: .6rem; padding-top: .6rem; border-top: 1px dashed #dfe6e2; }
 .team-tags:empty { display: none; }
