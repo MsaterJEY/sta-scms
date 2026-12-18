@@ -1,4 +1,5 @@
-{# แถบเมนูด้านข้างของหน้าผู้ใช้/ทีมงาน/ผู้ดูแล (ตามแบบ Student & Admin Portal) แสดงเฉพาะเมนูที่มีสิทธิ์ #}
+{# แถบเมนูด้านข้าง จัดหมวดตามโมดูล แต่ละหมวดพับ/กางได้ หมวดที่มีหน้าปัจจุบันกางอัตโนมัติ
+   แสดงเฉพาะเมนูที่มีสิทธิ์ หมวดที่ไม่มีเมนูให้เห็นจะไม่แสดงหัวข้อ #}
 {% macro item(endpoint, icon, label, also=(), badge=None) %}
 {% set on = request.endpoint == endpoint or request.endpoint in also %}
 <a class="side-link {{ 'active' if on }}" href="{{ url_for(endpoint, **kwargs) }}" {% if on %}aria-current="page"{% endif %}>
@@ -7,71 +8,110 @@
 </a>
 {% endmacro %}
 
-{% set staff_menu = staff_menu or can('admin.manage') or can('rec.edit') %}
+{% macro section(title, icon, always_open=False) %}
+{% set body = caller() %}
+{% if body | trim %}
+<details class="side-sec" {% if always_open or 'aria-current' in body %}open{% endif %}>
+  <summary class="side-group"><i class="bi bi-{{ icon }}"></i><span>{{ title }}</span><i class="bi bi-chevron-down side-caret"></i></summary>
+  <div class="side-sec-body">{{ body }}</div>
+</details>
+{% endif %}
+{% endmacro %}
+
+{% macro sub(label) %}<div class="side-sub">{{ label }}</div>{% endmacro %}
+
+{% set S = staff_menu or can('admin.manage') or can('rec.edit') %}
 {% set is_member = 'BOARD' in my_roles or 'COMM' in my_roles or 'SUBCOMM' in my_roles %}
 {% set line_on = config.LINE_CHANNEL_ACCESS_TOKEN and config.LINE_CHANNEL_SECRET %}
+{% set eqp_staff = can('eqp.manage') %}
+{% set join_staff = S and (can('rec.manage') or can('rec.score') or can('rec.approve') or can('rec.edit')) %}
+{% set team_staff = S and (can('team.manage') or can('team.delete')) %}
 <div class="offcanvas-lg offcanvas-start side" tabindex="-1" id="sideMenu" aria-label="เมนู">
   <div class="offcanvas-header d-lg-none">
     <span class="fw-bold">เมนู</span>
     <button type="button" class="btn-close" data-bs-dismiss="offcanvas" data-bs-target="#sideMenu" aria-label="ปิด"></button>
   </div>
   <nav class="side-nav">
-    <div class="side-group">เมนูหลัก</div>
-    {{ item('dashboard.index', 'house', 'ภาพรวมของฉัน') }}
-    {{ item('auth.profile', 'person', 'ข้อมูลส่วนตัว') }}
-    {{ item('dashboard.notifications', 'bell', 'การแจ้งเตือน', badge=unread_count or None) }}
-    {% if line_on %}{{ item('line.settings', 'line', 'แจ้งเตือนทาง LINE') }}{% endif %}
 
-    <div class="side-group">บริการ</div>
-    {{ item('equipment.catalog', 'box-seam', 'ยืมอุปกรณ์', also=('equipment.model_detail', 'equipment.request_new')) }}
-    {% if not can('eqp.manage') %}{{ item('equipment.requests_list', 'clock-history', 'ประวัติการยืม-คืน', also=('equipment.request_detail',)) }}{% endif %}
-    {% if me.account_type == 'SCI' or can('tkt.handle') or can('tkt.view') or can('tkt.escalated') %}
-    {{ item('tickets.index', 'chat-left-text', 'คำร้อง/ร้องเรียน', also=('tickets.detail', 'tickets.new', 'tickets.stats')) }}{% endif %}
-    {{ item('team.index', 'people', 'สมัครทีมงานกิจกรรม', also=('team.detail',)) }}
-    {{ item('team.my', 'card-checklist', 'สถานะการสมัครทีมงาน') }}
-    {{ item('join.index', 'person-badge', 'สมัครกรรมการ/อนุกรรมการ', also=('join.apply', 'join.done')) }}
-    {{ item('join.status', 'clipboard-check', 'สถานะการสมัครกรรมการ') }}
-    {% if activities_on %}{{ item('activities.index', 'calendar-event', 'กิจกรรมและทีมงาน') }}{% endif %}
+    {% call section('ของฉัน', 'person-circle', always_open=True) %}
+      {{ item('dashboard.index', 'house', 'ภาพรวมของฉัน') }}
+      {{ item('auth.profile', 'person', 'ข้อมูลส่วนตัว') }}
+      {{ item('dashboard.notifications', 'bell', 'การแจ้งเตือน', badge=unread_count or None) }}
+      {% if line_on %}{{ item('line.settings', 'line', 'แจ้งเตือนทาง LINE') }}{% endif %}
+    {% endcall %}
 
-    {% if can('eqp.manage') %}
-    <div class="side-group">ฝ่ายอุปกรณ์</div>
-    {{ item('equipment.requests_list', 'inbox', 'คำขอยืม', also=('equipment.request_detail',)) }}
-    {{ item('equipment.manage', 'archive', 'ทะเบียนอุปกรณ์') }}
-    {{ item('equipment.maintenance', 'tools', 'ซ่อมบำรุง') }}
-    {{ item('equipment.fines', 'cash-coin', 'ค่าชดใช้') }}
-    {{ item('equipment.settings', 'sliders', 'ตั้งค่าการยืม-คืน') }}
-    {% endif %}
+    {% call section('ยืม-คืนอุปกรณ์', 'box-seam') %}
+      {{ item('equipment.catalog', 'box-seam', 'ยืมอุปกรณ์', also=('equipment.model_detail', 'equipment.request_new')) }}
+      {% if not eqp_staff %}{{ item('equipment.requests_list', 'clock-history', 'ประวัติการยืม-คืน', also=('equipment.request_detail',)) }}{% endif %}
+      {% if eqp_staff %}
+      {{ sub('สำหรับฝ่ายอุปกรณ์') }}
+      {{ item('equipment.requests_list', 'inbox', 'คำขอยืม', also=('equipment.request_detail',)) }}
+      {{ item('equipment.manage', 'archive', 'ทะเบียนอุปกรณ์') }}
+      {{ item('equipment.maintenance', 'tools', 'ซ่อมบำรุง') }}
+      {{ item('equipment.fines', 'cash-coin', 'ค่าชดใช้') }}
+      {{ item('equipment.settings', 'sliders', 'ตั้งค่าการยืม-คืน') }}
+      {% endif %}
+    {% endcall %}
 
-    {% if staff_menu %}
-    <div class="side-group">งานสโมสร</div>
-    {% if can('rec.approve') or can('eqp.self_approve') %}{{ item('dashboard.approvals', 'check2-square', 'รายการรออนุมัติ') }}{% endif %}
-    {% if can('rec.manage') or can('rec.score') or can('rec.approve') or can('rec.edit') %}{{ item('join.manage', 'person-lines-fill', 'จัดการรับสมัครกรรมการ/อนุฯ', also=('join.applicants', 'join.round_form')) }}{% endif %}
-    {% if can('team.manage') or can('team.delete') %}{{ item('team.manage', 'people-fill', 'จัดการรับสมัครทีมงาน', also=('team.form', 'team.applicants')) }}{% endif %}
-    {% if can('ann.manage') or can('ann.draft') %}{{ item('announcements.manage', 'megaphone', 'จัดการประกาศ' if can('ann.manage') else 'ร่างประกาศ', also=('announcements.form',)) }}{% endif %}
-    {% if can('member.view') or can('admin.holders') %}{{ item('members.index', 'people', 'สรุปรายชื่อกรรมการ/อนุฯ') }}{% endif %}
-    {% if can('org.manage') %}{{ item('org.manage', 'diagram-3', 'โครงสร้างองค์กร') }}{% endif %}
-    {% if can('admin.manage') or can('ann.manage') %}{{ item('announcements.banners', 'images', 'Banner หน้าแรก') }}{% endif %}
-    {% if can('faq.manage') %}{{ item('announcements.faq_manage', 'question-circle', 'จัดการ FAQ') }}{% endif %}
-    {% if is_member or can('report.view') %}{{ item('documents.index', 'folder2-open', 'เอกสาร') }}{% endif %}
-    {% if can('report.view') or can('eqp.report') or can('rec.manage') %}{{ item('reports.index', 'bar-chart', 'รายงานและสถิติ') }}{% endif %}
-    {% if can('dashboard.advisor') %}{{ item('reports.advisor', 'speedometer2', 'Dashboard สรุป') }}{% endif %}
-    {% if activities_on and can('delegation.manage') %}{{ item('admin.delegations', 'key', 'มอบสิทธิ์คัดกรอง') }}{% endif %}
-    {% endif %}
+    {% call section('คำร้อง/ร้องเรียน', 'chat-left-text') %}
+      {% if me.account_type == 'SCI' or can('tkt.handle') or can('tkt.view') or can('tkt.escalated') %}
+      {{ item('tickets.index', 'chat-left-text', 'คำร้อง/ร้องเรียน', also=('tickets.detail', 'tickets.new', 'tickets.stats')) }}{% endif %}
+    {% endcall %}
 
-    {% if can('admin.manage') or can('admin.holders') or can('audit.view') %}
-    <div class="side-group">ผู้ดูแลระบบ</div>
-    {% if can('admin.manage') %}{{ item('admin.users', 'person-gear', 'บัญชีผู้ใช้', also=('admin.user_edit',)) }}{% endif %}
-    {% if can('admin.holders') %}{{ item('admin.holders', 'person-vcard', 'ผู้ถือตำแหน่งตามวาระ') }}
-    {{ item('roster.index', 'file-earmark-spreadsheet', 'ทะเบียนกรรมการ/อนุฯ', also=('roster.preview',)) }}{% endif %}
-    {% if can('admin.manage') %}
-    {{ item('admin.positions', 'diagram-3', 'กองและตำแหน่ง') }}
-    {{ item('admin.years', 'calendar3', 'ปีการศึกษา') }}
-    {{ item('admin.programs', 'mortarboard', 'ตารางสาขา') }}
-    {{ item('admin.permissions', 'shield-lock', 'สิทธิ์') }}
-    {{ item('admin.system_settings', 'gear', 'ตั้งค่าระบบ') }}
-    {% endif %}
-    {% if can('audit.view') %}{{ item('admin.audit_log', 'journal-text', 'Audit Log') }}{% endif %}
-    {% endif %}
+    {% call section('สมัครกรรมการ/อนุกรรมการ', 'person-badge') %}
+      {{ item('join.index', 'person-badge', 'สมัครกรรมการ/อนุฯ', also=('join.apply', 'join.done')) }}
+      {{ item('join.status', 'clipboard-check', 'สถานะการสมัคร') }}
+      {% if join_staff or (S and (can('member.view') or can('admin.holders'))) or can('admin.holders') %}
+      {{ sub('สำหรับผู้ดูแลการรับสมัคร') }}
+      {% if join_staff %}{{ item('join.manage', 'person-lines-fill', 'จัดการรอบ/ผู้สมัคร', also=('join.applicants', 'join.round_form')) }}{% endif %}
+      {% if can('admin.holders') %}{{ item('roster.index', 'file-earmark-spreadsheet', 'นำเข้าทะเบียนกรรมการ/อนุฯ', also=('roster.preview',)) }}{% endif %}
+      {% if S and (can('member.view') or can('admin.holders')) %}{{ item('members.index', 'people', 'สรุปรายชื่อกรรมการ/อนุฯ') }}{% endif %}
+      {% endif %}
+    {% endcall %}
+
+    {% call section('ทีมงานกิจกรรม', 'people') %}
+      {{ item('team.index', 'people', 'สมัครทีมงานกิจกรรม', also=('team.detail',)) }}
+      {{ item('team.my', 'card-checklist', 'สถานะการสมัครทีมงาน') }}
+      {% if activities_on %}{{ item('activities.index', 'calendar-event', 'กิจกรรมและทีมงาน') }}{% endif %}
+      {% if team_staff or (S and activities_on and can('delegation.manage')) %}
+      {{ sub('สำหรับผู้จัดกิจกรรม') }}
+      {% if team_staff %}{{ item('team.manage', 'people-fill', 'จัดการรับสมัครทีมงาน', also=('team.form', 'team.applicants')) }}{% endif %}
+      {% if S and activities_on and can('delegation.manage') %}{{ item('admin.delegations', 'key', 'มอบสิทธิ์คัดกรอง') }}{% endif %}
+      {% endif %}
+    {% endcall %}
+
+    {% call section('ประชาสัมพันธ์', 'megaphone') %}
+      {% if S and (can('ann.manage') or can('ann.draft')) %}{{ item('announcements.manage', 'megaphone', 'จัดการประกาศ' if can('ann.manage') else 'ร่างประกาศ', also=('announcements.form',)) }}{% endif %}
+      {% if S and (can('admin.manage') or can('ann.manage')) %}{{ item('announcements.banners', 'images', 'Banner หน้าแรก') }}{% endif %}
+      {% if S and can('faq.manage') %}{{ item('announcements.faq_manage', 'question-circle', 'คำถามที่พบบ่อย (FAQ)') }}{% endif %}
+    {% endcall %}
+
+    {% call section('องค์กรและเอกสาร', 'diagram-3') %}
+      {% if S and can('org.manage') %}{{ item('org.manage', 'diagram-3', 'โครงสร้างองค์กร') }}{% endif %}
+      {% if can('admin.holders') %}{{ item('admin.holders', 'person-vcard', 'ผู้ถือตำแหน่งตามวาระ') }}{% endif %}
+      {% if S and (is_member or can('report.view')) %}{{ item('documents.index', 'folder2-open', 'เอกสาร') }}{% endif %}
+    {% endcall %}
+
+    {% call section('อนุมัติและรายงาน', 'bar-chart') %}
+      {% if S and (can('rec.approve') or can('eqp.self_approve')) %}{{ item('dashboard.approvals', 'check2-square', 'รายการรออนุมัติ') }}{% endif %}
+      {% if S and (can('report.view') or can('eqp.report') or can('rec.manage')) %}{{ item('reports.index', 'bar-chart', 'รายงานและสถิติ') }}{% endif %}
+      {% if S and can('dashboard.advisor') %}{{ item('reports.advisor', 'speedometer2', 'Dashboard สรุป (อาจารย์)') }}{% endif %}
+    {% endcall %}
+
+    {% call section('ผู้ดูแลระบบ', 'shield-lock') %}
+      {% if can('admin.manage') %}
+      {{ sub('ผู้ใช้และสิทธิ์') }}
+      {{ item('admin.users', 'person-gear', 'บัญชีผู้ใช้', also=('admin.user_edit',)) }}
+      {{ item('admin.permissions', 'shield-lock', 'สิทธิ์การใช้งาน') }}
+      {{ sub('ข้อมูลพื้นฐาน') }}
+      {{ item('admin.positions', 'diagram-3', 'กองและตำแหน่ง') }}
+      {{ item('admin.years', 'calendar3', 'ปีการศึกษา') }}
+      {{ item('admin.programs', 'mortarboard', 'ตารางสาขา') }}
+      {{ item('admin.system_settings', 'gear', 'ตั้งค่าระบบ') }}
+      {% endif %}
+      {% if can('audit.view') %}{{ item('admin.audit_log', 'journal-text', 'Audit Log') }}{% endif %}
+    {% endcall %}
+
   </nav>
   <div class="side-foot">STA YRU · STUDENT CLUB</div>
 </div>
