@@ -1,44 +1,61 @@
 {% extends "base.html" %}
 {% import "macros.html" as m with context %}
 {% block title %}จัดการหน้าแรก{% endblock %}
+
+{# ตัวปรับส่วนของรูปที่แสดง: ลากรูปเพื่อเลือกตำแหน่ง + แถบซูม (ค่าส่งไปกับฟอร์มเป็น pos_x, pos_y, zoom) #}
+{% macro focus_inputs(f, uid) %}
+<input type="hidden" name="pos_x" value="{{ f.pos_x }}" data-fx-x>
+<input type="hidden" name="pos_y" value="{{ f.pos_y }}" data-fx-y>
+<div class="d-flex align-items-center gap-2 small mt-2">
+  <i class="bi bi-zoom-out text-secondary"></i>
+  <input class="form-range flex-grow-1" type="range" name="zoom" min="100" max="300" step="5" value="{{ f.zoom }}" data-fx-zoom aria-label="ซูมรูป" id="zm{{ uid }}">
+  <i class="bi bi-zoom-in text-secondary"></i>
+  <button type="button" class="btn btn-sm btn-link p-0 ms-1" data-fx-reset>รีเซ็ต</button>
+</div>
+<div class="form-text mt-0"><i class="bi bi-arrows-move me-1"></i>ลากรูปในกรอบเพื่อเลือกส่วนที่จะแสดง และเลื่อนแถบเพื่อซูม</div>
+{% endmacro %}
+
 {% block content %}
 {% call m.page_header('จัดการหน้าแรก', 'แก้ข้อความและรูปพื้นหลังส่วนหัว และรูป Banner ที่หมุนแสดงในกรอบด้านขวา') %}
 <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('public.home') }}" target="_blank">ดูหน้าแรก</a>
 {% endcall %}
 
 <div class="card mb-4"><div class="card-header fw-bold"><i class="bi bi-window me-1"></i>ส่วนหัวหน้าแรก (ข้อความและรูปพื้นหลัง)</div><div class="card-body">
-  <div class="row g-4">
-    <div class="col-lg-7">
-      <form method="post" enctype="multipart/form-data">{{ m.csrf() }}
+  <form method="post" enctype="multipart/form-data" data-fx data-fx-mode="bg">{{ m.csrf() }}
+    <div class="small text-secondary mb-1">ตัวอย่าง (เปลี่ยนทันทีเมื่อแก้ข้อความ เลือกรูป หรือปรับค่า ยังไม่บันทึกจนกว่าจะกด "บันทึกส่วนหัว")</div>
+    <div class="hero-preview home-hero {{ 'has-bg' if hero.bg_url }} mb-1" style="--hero-dim: {{ hero.bg_dim / 100 }}" data-fx-frame data-dim-target>
+      <div class="hero-bg-layer" data-fx-layer {% if hero.bg_url %}style="background-image: url('{{ hero.bg_url }}'); {{ m.focus_style(hero, 'bg') }}"{% else %}hidden{% endif %}></div>
+      <div class="container-xl">
+        <div class="home-hero-title" data-live="ht">{{ hero.title }}</div>
+        <div class="home-hero-lead" data-live="hl" data-multiline>{% for line in hero.lead.splitlines() %}{{ line }}{% if not loop.last %}<br>{% endif %}{% endfor %}</div>
+        <div class="home-hero-sub" data-live="hs">{{ hero.sub }}</div>
+      </div>
+    </div>
+    <div data-fx-tools {% if not hero.bg_url %}hidden{% endif %}>{{ focus_inputs(hero, 'h') }}</div>
+
+    <div class="row g-3 mt-1">
+      <div class="col-lg-6">
         <label class="form-label" for="ht">หัวข้อใหญ่</label>
         <input class="form-control mb-2" id="ht" name="hero_title" maxlength="80" value="{{ hero.title }}" required>
         <label class="form-label" for="hl">ข้อความรอง (ขึ้นบรรทัดใหม่ได้)</label>
         <textarea class="form-control mb-2" id="hl" name="hero_lead" rows="2" maxlength="200">{{ hero.lead }}</textarea>
         <label class="form-label" for="hs">ข้อความเล็ก</label>
-        <input class="form-control mb-3" id="hs" name="hero_sub" maxlength="200" value="{{ hero.sub }}">
+        <input class="form-control" id="hs" name="hero_sub" maxlength="200" value="{{ hero.sub }}">
+      </div>
+      <div class="col-lg-6">
         <label class="form-label" for="hb">รูปพื้นหลัง (ไม่บังคับ)</label>
-        <input class="form-control mb-1" id="hb" type="file" name="hero_bg" accept="image/jpeg,image/png,image/webp">
-        <div class="form-text mb-2">JPG/PNG/WEBP ไม่เกิน {{ config.MAX_FILE_MB }} MB แนะนำรูปแนวนอน 1920×800 px ขึ้นไป ระบบจะทับด้วยสีเขียวโปร่งแสงให้อ่านข้อความได้ ถ้าไม่ใส่รูป จะใช้พื้นสีเขียวไล่เฉดแบบเดิม</div>
+        <input class="form-control mb-1" id="hb" type="file" name="hero_bg" accept="image/jpeg,image/png,image/webp" data-fx-file>
+        <div class="form-text mb-2">JPG/PNG/WEBP ไม่เกิน {{ config.MAX_FILE_MB }} MB แนะนำรูปแนวนอน 1920×800 px ขึ้นไป ระบบทับด้วยสีเขียวโปร่งแสงให้อ่านข้อความได้ ถ้าไม่ใส่รูปจะใช้พื้นสีเขียวไล่เฉดแบบเดิม · บนมือถือจะเห็นรูปแคบลงรอบจุดที่เลือกไว้</div>
         <label class="form-label" for="hd">ความเข้มของสีทับรูป: <span id="hdv">{{ hero.bg_dim }}</span>%</label>
-        <input class="form-range mb-2" id="hd" type="range" name="bg_dim" min="0" max="90" step="5" value="{{ hero.bg_dim }}" oninput="document.getElementById('hdv').textContent=this.value">
-        {% if hero.bg_url %}<div class="form-check mb-3"><input class="form-check-input" type="checkbox" name="remove_bg" id="hr"><label class="form-check-label" for="hr">ลบรูปพื้นหลัง (กลับไปใช้พื้นสีเขียว)</label></div>{% endif %}
-        <div class="d-flex flex-wrap gap-2">
-          <button class="btn btn-sta" name="action" value="hero">บันทึกส่วนหัว</button>
-          <button class="btn btn-outline-secondary" name="action" value="hero_reset" formnovalidate data-confirm="คืนข้อความและพื้นหลังส่วนหัวเป็นค่าตั้งต้น? รูปพื้นหลังที่อัปโหลดจะถูกลบ">คืนค่าตั้งต้น</button>
-        </div>
-      </form>
-    </div>
-    <div class="col-lg-5">
-      <div class="small text-secondary mb-1">ตัวอย่างปัจจุบัน</div>
-      <div class="hero-preview home-hero {{ 'has-bg' if hero.bg_url }}" {% if hero.bg_url %}style="--hero-bg: url('{{ hero.bg_url }}'); --hero-dim: {{ hero.bg_dim / 100 }}"{% endif %}>
-        <div class="container-xl">
-          <div class="home-hero-title">{{ hero.title }}</div>
-          {% if hero.lead %}<div class="home-hero-lead">{% for line in hero.lead.splitlines() %}{{ line }}{% if not loop.last %}<br>{% endif %}{% endfor %}</div>{% endif %}
-          {% if hero.sub %}<div class="home-hero-sub">{{ hero.sub }}</div>{% endif %}
-        </div>
+        <input class="form-range mb-2" id="hd" type="range" name="bg_dim" min="0" max="90" step="5" value="{{ hero.bg_dim }}" data-dim>
+        {% if hero.bg_url %}<div class="form-check mb-2"><input class="form-check-input" type="checkbox" name="remove_bg" id="hr" data-fx-remove><label class="form-check-label" for="hr">ลบรูปพื้นหลัง (กลับไปใช้พื้นสีเขียว)</label></div>{% endif %}
       </div>
     </div>
-  </div>
+    <div class="d-flex flex-wrap gap-2 mt-3">
+      <button class="btn btn-sta" name="action" value="hero">บันทึกส่วนหัว</button>
+      <button class="btn btn-outline-secondary" name="action" value="hero_reset" formnovalidate data-confirm="คืนข้อความและพื้นหลังส่วนหัวเป็นค่าตั้งต้น? รูปพื้นหลังที่อัปโหลดจะถูกลบ">คืนค่าตั้งต้น</button>
+    </div>
+  </form>
 </div></div>
 
 <h2 class="h5 mb-3"><i class="bi bi-images me-1"></i>รูป Banner (กรอบด้านขวาของส่วนหัว)</h2>
@@ -47,10 +64,15 @@
   {% if not rows %}<div class="alert alert-info small">ยังไม่มีรูปที่อัปโหลด หน้าแรกจึงแสดงรูปตั้งต้นของระบบ 3 รูป เมื่ออัปโหลดรูปแรก รูปตั้งต้นจะไม่แสดงอีก</div>{% endif %}
   {% for b in rows %}
   <div class="card mb-3"><div class="card-body">
+    <form method="post" data-fx data-fx-mode="img">{{ m.csrf() }}<input type="hidden" name="banner_id" value="{{ b.id }}">
     <div class="row g-3 align-items-start">
-      <div class="col-sm-5"><img class="banner-thumb {{ 'banner-off' if not b.is_active }}" src="{{ b.url }}" alt="{{ b.title or 'Banner ' ~ loop.index }}"></div>
-      <div class="col-sm-7">
-        <form method="post">{{ m.csrf() }}<input type="hidden" name="banner_id" value="{{ b.id }}">
+      <div class="col-sm-6">
+        <div class="fx-frame banner-thumb {{ 'banner-off' if not b.is_active }}" data-fx-frame>
+          <img data-fx-layer src="{{ b.url }}" alt="{{ b.title or 'Banner ' ~ loop.index }}" style="{{ m.focus_style(b) }}" draggable="false">
+        </div>
+        {{ focus_inputs(b, loop.index) }}
+      </div>
+      <div class="col-sm-6">
           <label class="form-label small mb-1" for="bt{{ loop.index }}">คำอธิบายรูป (สำหรับผู้ใช้โปรแกรมอ่านหน้าจอ)</label>
           <input class="form-control form-control-sm mb-2" id="bt{{ loop.index }}" name="title" maxlength="120" value="{{ b.title or '' }}">
           <label class="form-label small mb-1" for="bl{{ loop.index }}">ลิงก์เมื่อกดรูป (ไม่บังคับ)</label>
@@ -62,23 +84,112 @@
             <button name="action" value="down" class="btn btn-sm btn-outline-secondary" {% if loop.last %}disabled{% endif %} aria-label="เลื่อนลง"><i class="bi bi-arrow-down"></i></button>
             <button name="action" value="delete" class="btn btn-sm btn-outline-danger ms-auto" data-confirm="ลบ Banner นี้? กู้คืนไม่ได้"><i class="bi bi-trash"></i> ลบ</button>
           </div>
-        </form>
       </div>
     </div>
+    </form>
   </div></div>
   {% endfor %}
 </div>
 <div class="col-lg-4"><div class="card"><div class="card-header">เพิ่ม Banner ({{ rows|length }}/{{ max_banners }})</div><div class="card-body">
   {% if rows|length < max_banners %}
-  <form method="post" enctype="multipart/form-data">{{ m.csrf() }}<input type="hidden" name="action" value="add">
+  <form method="post" enctype="multipart/form-data" data-fx data-fx-mode="img">{{ m.csrf() }}<input type="hidden" name="action" value="add">
     <label class="form-label" for="bi">รูปภาพ</label>
-    <input class="form-control mb-1" id="bi" type="file" name="image" accept="image/jpeg,image/png,image/webp" multiple data-max-files="{{ max_banners - rows|length }}" required>
-    <div class="form-text mb-2">JPG/PNG/WEBP ไม่เกิน {{ config.MAX_FILE_MB }} MB ต่อรูป (ระบบย่อให้อัตโนมัติ) — แนะนำสัดส่วน 16:10 เช่น 1600×1000 px จะเต็มกรอบพอดี</div>
-    <label class="form-label" for="bnt">คำอธิบายรูป</label><input class="form-control mb-2" id="bnt" name="title" maxlength="120" placeholder="เช่น งานรับน้อง 2569">
+    <input class="form-control mb-1" id="bi" type="file" name="image" accept="image/jpeg,image/png,image/webp" multiple data-max-files="{{ max_banners - rows|length }}" required data-fx-file>
+    <div class="form-text mb-2">JPG/PNG/WEBP ไม่เกิน {{ config.MAX_FILE_MB }} MB ต่อรูป (ระบบย่อให้อัตโนมัติ) แนะนำสัดส่วน 16:10 เช่น 1600×1000 px</div>
+    <div data-fx-tools hidden>
+      <div class="fx-frame banner-thumb" data-fx-frame><img data-fx-layer alt="ตัวอย่างรูปที่เลือก" draggable="false"></div>
+      {{ focus_inputs({'pos_x': 50, 'pos_y': 50, 'zoom': 100}, 'new') }}
+      <div class="fx-strip mt-2" data-fx-strip></div>
+      <div class="form-text" data-fx-multi hidden>ตำแหน่งและซูมนี้ใช้กับทุกรูปที่เลือก กดรูปเล็กเพื่อดูตัวอย่าง ปรับแยกแต่ละรูปได้หลังอัปโหลด</div>
+    </div>
+    <label class="form-label mt-2" for="bnt">คำอธิบายรูป</label><input class="form-control mb-2" id="bnt" name="title" maxlength="120" placeholder="เช่น งานรับน้อง 2569">
     <label class="form-label" for="bnl">ลิงก์เมื่อกดรูป (ไม่บังคับ)</label><input class="form-control mb-3" id="bnl" name="link" placeholder="/news/... หรือ https://...">
     <button class="btn btn-sta">อัปโหลด</button>
   </form>
   {% else %}<div class="text-secondary small">มีครบ {{ max_banners }} รูปแล้ว ลบรูปเดิมก่อนเพิ่มรูปใหม่</div>{% endif %}
 </div></div></div>
 </div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  // ---- ตัวปรับส่วนของรูป (ลากเพื่อเลื่อน + ซูม) ใช้ได้ทั้งพื้นหลังส่วนหัวและ Banner ----
+  document.querySelectorAll('form[data-fx]').forEach(function (form) {
+    var bg = form.dataset.fxMode === 'bg';
+    var frame = form.querySelector('[data-fx-frame]'), layer = form.querySelector('[data-fx-layer]');
+    var ix = form.querySelector('[data-fx-x]'), iy = form.querySelector('[data-fx-y]'), iz = form.querySelector('[data-fx-zoom]');
+    var tools = form.querySelector('[data-fx-tools]'), file = form.querySelector('[data-fx-file]');
+    if (!frame || !layer || !ix) return;
+    function apply() {
+      var pos = ix.value + '% ' + iy.value + '%';
+      layer.style[bg ? 'backgroundPosition' : 'objectPosition'] = pos;
+      layer.style.transformOrigin = pos;
+      layer.style.transform = 'scale(' + (iz.value / 100) + ')';
+    }
+    function hasImage() { return bg ? !layer.hidden : !!layer.getAttribute('src'); }
+    iz.addEventListener('input', apply);
+    form.querySelector('[data-fx-reset]').addEventListener('click', function () { ix.value = iy.value = 50; iz.value = 100; apply(); });
+    // ลาก: เลื่อนรูปตามนิ้ว/เมาส์ (เลื่อนรูปไปทางขวา = เห็นส่วนซ้ายของรูปมากขึ้น)
+    var drag = null;
+    frame.addEventListener('pointerdown', function (e) {
+      if (!hasImage()) return;
+      drag = { x: e.clientX, y: e.clientY, px: +ix.value, py: +iy.value };
+      frame.setPointerCapture(e.pointerId); frame.classList.add('fx-dragging'); e.preventDefault();
+    });
+    frame.addEventListener('pointermove', function (e) {
+      if (!drag) return;
+      var r = frame.getBoundingClientRect(), k = 160 / (iz.value / 100);
+      ix.value = Math.round(Math.max(0, Math.min(100, drag.px - (e.clientX - drag.x) / r.width * k)));
+      iy.value = Math.round(Math.max(0, Math.min(100, drag.py - (e.clientY - drag.y) / r.height * k)));
+      apply();
+    });
+    ['pointerup', 'pointercancel'].forEach(function (t) { frame.addEventListener(t, function () { drag = null; frame.classList.remove('fx-dragging'); }); });
+    if (hasImage()) frame.classList.add('fx-on');
+    // เลือกไฟล์: แสดงตัวอย่างทันทีโดยยังไม่อัปโหลด
+    if (file) file.addEventListener('change', function () {
+      var files = Array.prototype.slice.call(file.files || []).filter(function (f) { return /^image\//.test(f.type); });
+      if (!files.length) return;
+      var urls = files.map(function (f) { return URL.createObjectURL(f); });
+      function show(u) { if (bg) { layer.style.backgroundImage = 'url("' + u + '")'; layer.hidden = false; } else { layer.src = u; } }
+      show(urls[0]);
+      ix.value = iy.value = 50; iz.value = 100; apply();
+      if (tools) tools.hidden = false;
+      frame.classList.add('fx-on');
+      if (bg) { frame.classList.add('has-bg'); var rm = form.querySelector('[data-fx-remove]'); if (rm) rm.checked = false; }
+      var strip = form.querySelector('[data-fx-strip]'), multi = form.querySelector('[data-fx-multi]');
+      if (strip) {
+        strip.innerHTML = '';
+        if (urls.length > 1) urls.forEach(function (u, i) {
+          var b = document.createElement('button'); b.type = 'button'; b.className = 'fx-thumb' + (i ? '' : ' active');
+          b.setAttribute('aria-label', 'ดูตัวอย่างรูปที่ ' + (i + 1)); b.innerHTML = '<img alt="" src="' + u + '">';
+          b.addEventListener('click', function () { strip.querySelectorAll('.fx-thumb').forEach(function (x) { x.classList.remove('active'); }); b.classList.add('active'); show(u); });
+          strip.appendChild(b);
+        });
+        if (multi) multi.hidden = urls.length < 2;
+      }
+    });
+    // ติ๊กลบรูปพื้นหลัง: ซ่อนรูปในตัวอย่างทันที
+    var rm = form.querySelector('[data-fx-remove]');
+    if (rm) rm.addEventListener('change', function () {
+      layer.hidden = rm.checked; frame.classList.toggle('has-bg', !rm.checked); frame.classList.toggle('fx-on', !rm.checked);
+      if (tools) tools.hidden = rm.checked;
+    });
+  });
+
+  // ---- ส่วนหัว: ข้อความและความเข้มสีทับ เปลี่ยนในตัวอย่างทันที ----
+  document.querySelectorAll('[data-live]').forEach(function (out) {
+    var src = document.getElementById(out.dataset.live);
+    if (!src) return;
+    src.addEventListener('input', function () {
+      if (out.hasAttribute('data-multiline')) {
+        out.textContent = '';
+        src.value.split('\n').forEach(function (line, i) { if (i) out.appendChild(document.createElement('br')); out.appendChild(document.createTextNode(line)); });
+      } else { out.textContent = src.value; }
+    });
+  });
+  var dim = document.querySelector('[data-dim]'), target = document.querySelector('[data-dim-target]'), label = document.getElementById('hdv');
+  if (dim && target) dim.addEventListener('input', function () { target.style.setProperty('--hero-dim', dim.value / 100); label.textContent = dim.value; });
+})();
+</script>
 {% endblock %}

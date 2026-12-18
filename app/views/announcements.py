@@ -162,7 +162,7 @@ def _safe_link(url):
 @bp.route("/banners", methods=["GET", "POST"])
 @permission_required("admin.manage", "ann.manage", "site.manage")
 def banners():
-    from .public import banner_url, home_hero, uploaded_banners
+    from .public import banner_url, focus_of, home_hero, uploaded_banners
     rows = uploaded_banners(only_active=False)
     if request.method == "POST":
         f = request.form
@@ -176,7 +176,7 @@ def banners():
                 dim = 55
             data = {"title": f.get("hero_title", "").strip()[:80], "lead": f.get("hero_lead", "").strip()[:200],
                     "sub": f.get("hero_sub", "").strip()[:200], "bg_path": old.get("bg_path"),
-                    "bg_dim": dim,
+                    "bg_dim": dim, **focus_of(f),
                     "updated_by": current_user()["id"], "updated_at": now_iso()}
             fs = request.files.get("hero_bg")
             ok = True
@@ -223,7 +223,7 @@ def banners():
                     order += 1
                     bid = repo().add("home_banners", {
                         "file_path": save_bytes("banners", data, ext, ctype), "title": f.get("title", "").strip()[:120],
-                        "link": _safe_link(f.get("link")), "order": order, "is_active": True,
+                        "link": _safe_link(f.get("link")), "order": order, "is_active": True, **focus_of(f),
                         "created_by": current_user()["id"], "created_at": now_iso()})
                     audit("banner.add", "home_banner", bid)
                     flash(f"เพิ่ม Banner แล้ว: {fs.filename}", "success")
@@ -231,7 +231,7 @@ def banners():
             abort(404)
         elif action == "save":
             repo().update("home_banners", b["id"], {"title": f.get("title", "").strip()[:120], "link": _safe_link(f.get("link")),
-                                                    "is_active": bool(f.get("is_active"))})
+                                                    "is_active": bool(f.get("is_active")), **focus_of(f)})
             audit("banner.update", "home_banner", b["id"])
             flash("บันทึกแล้ว", "success")
         elif action in ("up", "down"):
@@ -252,6 +252,7 @@ def banners():
         return redirect(url_for("announcements.banners"))
     for x in rows:
         x["url"] = banner_url(x)
+        x.update(focus_of(x))
     return render_template("ann/banners.html", rows=rows, max_banners=MAX_BANNERS, hero=home_hero())
 
 

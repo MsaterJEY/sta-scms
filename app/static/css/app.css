@@ -595,10 +595,28 @@ body > .site-footer { flex-shrink: 0; }
 .service-tile .tile-lock { position: absolute; top: .45rem; right: .55rem; font-size: .7rem !important; color: var(--sta-muted); }
 
 /* ส่วนหัวหน้าแรก: รูปพื้นหลังที่ผู้ดูแลอัปโหลด + ปุ่มแก้ไข */
-.home-hero.has-bg { background: linear-gradient(135deg, rgba(6, 75, 53, var(--hero-dim, .55)) 0%, rgba(22, 122, 81, var(--hero-dim, .55)) 100%), var(--hero-bg) center / cover no-repeat, #064B35; }
+.home-hero.has-bg { background: #064B35; }
+.hero-bg-layer { position: absolute; inset: 0; background-size: cover; background-repeat: no-repeat; background-position: 50% 50%; }
+.hero-bg-layer[hidden] { display: none; }
+.home-hero .hero-bg-layer + .container-xl, .hero-preview .container-xl { position: relative; z-index: 1; }
+.home-hero.has-bg::after { z-index: 0; }
 .home-hero.has-bg .home-hero-title, .home-hero.has-bg .home-hero-lead, .home-hero.has-bg .home-hero-sub { text-shadow: 0 2px 10px rgba(0, 0, 0, .35); }
 .hero-edit { position: absolute; top: 1rem; right: 1rem; z-index: 3; box-shadow: 0 4px 14px rgba(0, 0, 0, .18); }
-.hero-preview { padding: 1.5rem 1.25rem 3rem; border-radius: 1rem; }
+.hero-preview { padding: 2rem 1.5rem 3.5rem; border-radius: 1rem; min-height: 15rem; touch-action: none; }
+.hero-preview .home-hero-lead:empty, .hero-preview .home-hero-sub:empty { display: none; }
 .hero-preview .home-hero-title { font-size: 1.6rem; }
 .hero-preview .home-hero-lead { font-size: 1.05rem; }
 .hero-preview .home-hero-sub { font-size: .85rem; }
+
+/* ตัวปรับส่วนของรูป (crop) ในหน้าจัดการหน้าแรก */
+.home-hero-frame .carousel-item { overflow: hidden; }
+.fx-frame { position: relative; overflow: hidden; padding: 0; touch-action: none; user-select: none; }
+.fx-frame img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.fx-on { cursor: grab; }
+.fx-dragging { cursor: grabbing; }
+.fx-frame.fx-on::after, .hero-preview.fx-on::before { pointer-events: none; }
+.fx-strip { display: flex; flex-wrap: wrap; gap: .4rem; }
+.fx-thumb { width: 3.6rem; aspect-ratio: 16/10; padding: 0; border: 2px solid transparent; border-radius: .4rem; overflow: hidden; background: #DCE9DF; }
+.fx-thumb.active { border-color: var(--sta-primary); }
+.fx-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.hero-bg-layer::after { content: ""; position: absolute; inset: 0; background: linear-gradient(135deg, rgba(6, 75, 53, var(--hero-dim, .55)) 0%, rgba(22, 122, 81, var(--hero-dim, .55)) 100%); }

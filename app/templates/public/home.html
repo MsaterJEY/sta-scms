@@ -16,7 +16,8 @@
 
 {% block hero %}
 {% set can_site = me and (can('site.manage') or can('admin.manage') or can('ann.manage')) %}
-<section class="home-hero {{ 'has-bg' if hero.bg_url }}" {% if hero.bg_url %}style="--hero-bg: url('{{ hero.bg_url }}'); --hero-dim: {{ hero.bg_dim / 100 }}"{% endif %}>
+<section class="home-hero {{ 'has-bg' if hero.bg_url }}" style="--hero-dim: {{ hero.bg_dim / 100 }}">
+  {% if hero.bg_url %}<div class="hero-bg-layer" style="background-image: url('{{ hero.bg_url }}'); {{ m.focus_style(hero, 'bg') }}"></div>{% endif %}
   {% if can_site %}<a class="btn btn-light btn-sm btn-pill hero-edit" href="{{ url_for('announcements.banners') }}"><i class="bi bi-pencil-square me-1"></i>แก้ไขส่วนนี้</a>{% endif %}
   <div class="container-xl">
     <div class="row align-items-center g-4 g-lg-5">
@@ -35,7 +36,7 @@
             <div class="carousel-inner">
               {% for b in banners %}
               <div class="carousel-item {% if loop.first %}active{% endif %}">
-                {% if b.link %}<a href="{{ b.link }}">{% endif %}<img class="home-hero-img {{ 'is-default' if b.default }}" src="{{ b.url }}" alt="{{ b.title or 'ภาพกิจกรรม ' ~ loop.index }}" {% if not loop.first %}loading="lazy"{% endif %}>{% if b.link %}</a>{% endif %}
+                {% if b.link %}<a href="{{ b.link }}">{% endif %}<img class="home-hero-img {{ 'is-default' if b.default }}" {% if not b.default %}style="{{ m.focus_style(b) }}"{% endif %} src="{{ b.url }}" alt="{{ b.title or 'ภาพกิจกรรม ' ~ loop.index }}" {% if not loop.first %}loading="lazy"{% endif %}>{% if b.link %}</a>{% endif %}
               </div>
               {% else %}
               <div class="carousel-item active"><div class="home-hero-img home-hero-empty"><i class="bi bi-people"></i><span>พื้นที่สำหรับภาพกิจกรรมนักศึกษา</span></div></div>

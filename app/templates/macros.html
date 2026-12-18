@@ -29,3 +29,9 @@
 {% macro empty(text='ยังไม่มีข้อมูล') %}
 <div class="text-center text-secondary py-4"><i class="bi bi-inbox fs-3 d-block mb-1"></i>{{ text }}</div>
 {% endmacro %}
+
+{# ส่วนของรูปที่เลือกแสดง (crop): จุดโฟกัส + ซูม ใช้กับรูปพื้นหลัง (bg) หรือ <img> (img) #}
+{% macro focus_style(f, mode='img') -%}
+{%- set pos = (f.pos_x|default(50)) ~ '% ' ~ (f.pos_y|default(50)) ~ '%' -%}
+{{ 'background-position' if mode == 'bg' else 'object-position' }}: {{ pos }}; transform: scale({{ (f.zoom|default(100)) / 100 }}); transform-origin: {{ pos }};
+{%- endmacro %}

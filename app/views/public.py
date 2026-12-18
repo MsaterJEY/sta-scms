@@ -60,13 +60,27 @@ def home_banners():
     """รูป Banner หน้าแรก: รูปที่อัปโหลดในหน้าจัดการ Banner ถ้ายังไม่มีใช้รูปตั้งต้นใน static/img/banners"""
     rows = uploaded_banners()
     if rows:
-        return [{"url": banner_url(b), "title": b.get("title") or "", "link": b.get("link") or ""} for b in rows]
+        return [dict(focus_of(b), url=banner_url(b), title=b.get("title") or "", link=b.get("link") or "") for b in rows]
     folder = os.path.join(current_app.static_folder, "img", "banners")
     try:
         names = sorted(n for n in os.listdir(folder) if n.lower().endswith(BANNER_EXTS))
     except OSError:
         names = []
     return [{"url": url_for("static", filename="img/banners/" + n), "title": "", "link": "", "default": True} for n in names]
+
+
+def _clamp(v, lo, hi, default):
+    try:
+        return max(lo, min(hi, int(float(v))))
+    except (TypeError, ValueError):
+        return default
+
+
+def focus_of(d):
+    """ส่วนของรูปที่ต้องการแสดง (crop): จุดโฟกัส x/y เป็น % และซูม 100-300% ใช้กับ Banner และรูปพื้นหลังส่วนหัว"""
+    d = d or {}
+    return {"pos_x": _clamp(d.get("pos_x"), 0, 100, 50), "pos_y": _clamp(d.get("pos_y"), 0, 100, 50),
+            "zoom": _clamp(d.get("zoom"), 100, 300, 100)}
 
 
 HERO_DEFAULT = {
@@ -81,6 +95,7 @@ def home_hero():
     """ข้อความและรูปพื้นหลังส่วนหัวหน้าแรก (แก้ได้ที่หน้าจัดการหน้าแรก) ถ้ายังไม่ตั้ง ใช้ค่าตั้งต้น"""
     h = dict(HERO_DEFAULT)
     h.update({k: v for k, v in (repo().get("site_content", "home_hero") or {}).items() if v is not None and v != ""})
+    h.update(focus_of(h))
     h["bg_url"] = None
     if h.get("bg_path"):
         h["bg_url"] = url_for("public.hero_bg", v=hashlib.md5(h["bg_path"].encode()).hexdigest()[:8])
