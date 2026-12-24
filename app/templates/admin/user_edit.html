@@ -42,12 +42,10 @@
   {% for r in pw_requests %}
   <div class="border border-warning rounded p-3 mb-3">
     <div class="fw-semibold">คำขอลืมรหัสผ่าน <span class="small text-secondary fw-normal">{{ r.created_at|thaidate }}</span></div>
-    <div class="small text-break">ส่งรหัสไปที่ {{ r.email }}{% if r.phone %} · โทร {{ r.phone }}{% endif %}</div>
-    {% if r.email in known_emails %}<div class="small text-success"><i class="bi bi-check-circle me-1"></i>ตรงกับอีเมลของบัญชี</div>
-    {% else %}<div class="small text-danger"><i class="bi bi-exclamation-triangle me-1"></i>ไม่ตรงกับอีเมลของบัญชี ({{ known_emails|join(', ') or '-' }}) อาจเป็นคนอื่นแอบอ้าง ต้องตรวจตัวตนก่อน</div>{% endif %}
+    <div class="small text-break">ระบบจะส่งรหัสไปที่อีเมลที่ลงทะเบียนไว้ <b>{{ u.email }}</b></div>
+    <div class="small text-secondary">ถ้าผู้ขอแจ้งว่าใช้อีเมลนี้ไม่ได้ ให้มาพบพร้อมบัตรนักศึกษา อย่าส่งรหัสไปที่อีเมลหรือเบอร์อื่นที่ผู้ขอแจ้งมา</div>
     {% if not mail_ready %}<div class="small text-danger">ยังไม่ได้ตั้งค่าอีเมลของระบบ (SMTP) ต้องแจ้งรหัสให้ผู้ใช้เอง</div>{% endif %}
     <form method="post" class="mt-2">{{ m.csrf() }}<input type="hidden" name="request_id" value="{{ r.id }}">
-      {% if r.email not in known_emails %}<div class="form-check mb-2"><input class="form-check-input" type="checkbox" name="identity_ok" id="id{{ r.id }}"><label class="form-check-label small" for="id{{ r.id }}">ตรวจตัวตนผู้ขอแล้ว</label></div>{% endif %}
       <button class="btn btn-sta btn-sm" name="action" value="temp_password" data-confirm="สร้างรหัสผ่านชั่วคราวให้ {{ u|uname }}? รหัสผ่านเดิมจะใช้ไม่ได้ทันที">{{ 'สร้างรหัสชั่วคราวและส่งอีเมล' if mail_ready else 'สร้างรหัสชั่วคราว' }}</button>
       <button class="btn btn-outline-secondary btn-sm" name="action" value="dismiss_request" data-confirm="ปิดคำขอนี้โดยไม่เปลี่ยนรหัสผ่าน?">ปิดคำขอ</button>
     </form>

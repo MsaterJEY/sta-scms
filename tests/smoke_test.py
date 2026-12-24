@@ -1004,27 +1004,29 @@ with app.app_context():
     guest = app.test_client()
     check("/password/forgot" in guest.get("/login").get_data(as_text=True), "login page links to the forgot-password form")
     get_ok(guest, "/password/forgot")
-    a = guest.post("/password/forgot", data={"identifier": "406111011", "email": tu["email"]}).get_data(as_text=True)
-    b = guest.post("/password/forgot", data={"identifier": "499999999", "email": "x@example.com"}).get_data(as_text=True)
+    a = guest.post("/password/forgot", data={"identifier": "406111011", "email": "evil@example.com"}).get_data(as_text=True)
+    b = guest.post("/password/forgot", data={"identifier": "499999999"}).get_data(as_text=True)
     check("รับคำขอแล้ว" in a and a == b, "same answer whether or not the account exists")
-    guest.post("/password/forgot", data={"identifier": "406111011", "email": tu["email"]})
-    guest.post("/password/forgot", data={"identifier": "406111011", "email": "evil@example.com"})
-    reqs = {r["email"]: r for r in repo().all("password_requests")}
-    check(len(repo().all("password_requests")) == 2 and len(reqs) == 2, "duplicate and unknown requests not stored")
+    guest.post("/password/forgot", data={"identifier": "406111011"})
+    reqs = repo().all("password_requests")
+    check(len(reqs) == 1 and "evil@example.com" not in str(reqs), "one pending request per account, requester's own email ignored")
+    check('name="email"' not in guest.get("/password/forgot").get_data(as_text=True), "form does not ask where to send the code")
     adm_id = repo().where("users", email="admin@demo.local")[0]["id"]
     check(any(n["title"] == "มีคำขอลืมรหัสผ่าน" for n in repo().where("notifications", user_id=adm_id)), "admin notified")
-    check("คำขอลืมรหัสผ่านที่รอดำเนินการ (2)" in admin.get("/admin/users").get_data(as_text=True), "pending requests on users page")
+    check("คำขอลืมรหัสผ่านที่รอดำเนินการ (1)" in admin.get("/admin/users").get_data(as_text=True), "pending requests on users page")
     url = f"/admin/users/{tu['id']}"
-    check("ไม่ตรงกับอีเมลของบัญชี" in admin.get(url).get_data(as_text=True), "mismatched email flagged")
     before = repo().get("users", tu["id"])["password_hash"]
-    admin.post(url, data={"action": "temp_password", "request_id": reqs["evil@example.com"]["id"]})
-    check(not outbox and repo().get("users", tu["id"])["password_hash"] == before, "mismatched email needs identity check")
-    admin.post(url, data={"action": "dismiss_request", "request_id": reqs["evil@example.com"]["id"]})
-    page = admin.post(url, data={"action": "temp_password", "request_id": reqs[tu["email"]]["id"]}).get_data(as_text=True)
+    admin.post(url, data={"action": "dismiss_request", "request_id": reqs[0]["id"]})
+    check(not outbox and repo().get("users", tu["id"])["password_hash"] == before, "dismissing changes nothing")
+    guest.post("/password/forgot", data={"identifier": "406111011"})
+    req = repo().where("password_requests", status="PENDING")[0]
+    # คำขอรุ่นเก่าที่มีอีเมลของผู้ขอค้างอยู่ ต้องไม่ถูกใช้เป็นปลายทาง
+    repo().update("password_requests", req["id"], {"email": "evil@example.com"})
+    page = admin.post(url, data={"action": "temp_password", "request_id": req["id"]}).get_data(as_text=True)
     temp = page.split('id="tempPw">')[1].split("<")[0]
-    check(len(outbox) == 1 and outbox[0][0] == tu["email"] and temp in outbox[0][2], "temp password emailed to the requested address")
+    check(len(outbox) == 1 and outbox[0][0] == tu["email"] and temp in outbox[0][2], "temp password emailed only to the registered address")
     check({r["status"] for r in repo().all("password_requests")} == {"DONE", "REJECTED"}, "requests closed")
-    admin.post(url, data={"action": "temp_password", "request_id": reqs[tu["email"]]["id"]})
+    admin.post(url, data={"action": "temp_password", "request_id": req["id"]})
     check(len(outbox) == 1, "a closed request cannot be reused")
     tc = app.test_client()
     tc.post("/login", data={"identifier": "406111011", "password": temp})

@@ -23,7 +23,6 @@ MAX_FAILED = 5
 LOCK_MINUTES = 15
 RESET_MINUTES = 30        # อายุลิงก์ยืนยันเปลี่ยนรหัสผ่าน
 RESET_PER_HOUR = 3        # จำนวนลิงก์ที่ขอได้ต่อบัญชีต่อชั่วโมง
-FORGOT_MAX_PENDING = 3    # คำขอลืมรหัสผ่านที่ค้างได้ต่อบัญชี
 EMAIL_RE = re.compile(r"^[^@\s<>,;]+@[^@\s<>,;]+\.[^@\s<>,;]+$")
 
 
@@ -296,27 +295,21 @@ def reset_password(token):
     return resp
 
 
-# ---------- ยื่นคำขอลืมรหัสผ่าน (ผู้ดูแลสร้างรหัสชั่วคราว แล้วระบบส่งไปที่อีเมลในคำขอ) ----------
+# ---------- ยื่นคำขอลืมรหัสผ่าน (ผู้ดูแลสร้างรหัสชั่วคราว ระบบส่งไปที่อีเมลที่ลงทะเบียนไว้เท่านั้น) ----------
+# ไม่รับอีเมลหรือเบอร์โทรจากผู้ขอ เพราะยังไม่ได้ยืนยันตัวตน ผู้แอบอ้างอาจกรอกของตัวเองได้
 @bp.route("/password/forgot", methods=["GET", "POST"])
 def forgot_password():
     if request.method == "POST":
-        f = request.form
-        email = (f.get("email") or "").strip().lower()[:120]
-        if not (f.get("identifier") or "").strip() or not EMAIL_RE.match(email):
-            flash("กรุณากรอกรหัสนักศึกษาหรืออีเมลที่ลงทะเบียน และอีเมลสำหรับรับรหัสให้ถูกต้อง", "danger")
-            return render_template("auth/forgot_password.html", form=f)
-        u = _find_user(f.get("identifier"))
-        pending = repo().where("password_requests", user_id=u["id"], status="PENDING") if u else []
-        if u and len(pending) < FORGOT_MAX_PENDING and not any(p["email"] == email for p in pending):
-            repo().add("password_requests", {"user_id": u["id"], "email": email, "phone": (f.get("phone") or "").strip()[:20],
-                                             "status": "PENDING", "created_at": now_iso()})
+        u = _find_user(request.form.get("identifier"))
+        if u and not repo().where("password_requests", user_id=u["id"], status="PENDING"):
+            repo().add("password_requests", {"user_id": u["id"], "status": "PENDING", "created_at": now_iso()})
             audit("user.forgot_password", "user", u["id"], actor_id=None)
             admins = [a["id"] for a in repo().all("users") if "SYS_ADMIN" in (a.get("system_roles") or [])]
             notify(admins, "มีคำขอลืมรหัสผ่าน", f"{display_name(u)} ({u.get('student_code') or u.get('email')})",
                    url_for("admin.user_edit", uid=u["id"]) + "#password")
         # ตอบเหมือนกันทุกกรณี เพื่อไม่บอกว่ามีบัญชีนี้ในระบบหรือไม่
         return render_template("auth/forgot_password.html", sent=True)
-    return render_template("auth/forgot_password.html", form={})
+    return render_template("auth/forgot_password.html")
 
 
 # ---------- รูปโปรไฟล์ ----------
