@@ -19,11 +19,34 @@ LEVEL_ORDER = {"BOARD": 0, "COMMITTEE": 1, "SUBCOMMITTEE": 2, "STAFF": 3}
 LEVEL_LABELS = {"BOARD": "คณะกรรมการบริหาร", "COMMITTEE": "กรรมการ", "SUBCOMMITTEE": "อนุกรรมการ", "STAFF": "อาจารย์ที่ปรึกษา"}
 
 
+# ชื่อย่อเฉพาะในกล่องของผัง (ชื่อตำแหน่งเต็มยังใช้ที่อื่นตามเดิม)
+CHART_NAMES = {"เลขานุการนายก": "เลขานุการ"}
+
+
+def member_photo_path(m):
+    """รูปที่เลขานุการใส่ไว้มาก่อน ถ้าไม่มีใช้รูปโปรไฟล์ที่เจ้าตัวอัปโหลด"""
+    return m.get("photo_path") or m.get("profile_photo_path")
+
+
+def sync_profile_photo(user, path):
+    """คัดลอกตำแหน่งรูปโปรไฟล์ไปยังรายชื่อในผังที่รหัสนักศึกษาตรงกัน (หน้าสาธารณะจึงไม่ต้องอ่านบัญชีผู้ใช้)"""
+    if not user.get("student_code"):
+        return
+    for m in repo().where("org_members", student_code=user["student_code"]):
+        repo().update("org_members", m["id"], {"profile_photo_path": path})
+
+
+def _profile_photo_of(student_code):
+    found = repo().where("users", student_code=student_code) if student_code else []
+    return found[0].get("photo_path") if found else None
+
+
 def photo_url(m):
     """URL รูปพร้อมรุ่น (v) ตามไฟล์ เพราะรูปถูกแคชที่เบราว์เซอร์"""
-    if not m.get("photo_path"):
+    path = member_photo_path(m)
+    if not path:
         return None
-    v = hashlib.md5(m["photo_path"].encode()).hexdigest()[:8]
+    v = hashlib.md5(path.encode()).hexdigest()[:8]
     return url_for("org.photo", mid=m["id"], v=v)
 
 
@@ -86,7 +109,7 @@ def board_tree(year, rows):
         kids = [c for c in positions if c.get("parent_id") == p["id"]]
         # ตำแหน่งที่มีผู้ใต้สังกัดอยู่ท้าย (เช่น ฝ่ายสื่อ) ตามแบบที่วาด; ที่เหลือคงลำดับตามผัง
         kids.sort(key=lambda c: (order.get(c.get("division_id"), 99), any(x.get("parent_id") == c["id"] for x in positions)))
-        return {"id": p["id"], "name": p.get("name"), "division_id": p.get("division_id"), "members": people.get(p["id"], []),
+        return {"id": p["id"], "name": CHART_NAMES.get(p.get("name"), p.get("name")), "division_id": p.get("division_id"), "members": people.get(p["id"], []),
                 "children": [node(c) for c in kids]}
 
     roots = [p for p in positions if p.get("parent_id") not in ids]
@@ -142,9 +165,10 @@ def chart_file(year):
 @bp.route("/photo/<mid>")
 def photo(mid):
     m = repo().get("org_members", mid)
-    if not m or not m.get("photo_path"):
+    path = member_photo_path(m) if m else None
+    if not path:
         abort(404)
-    return Response(load_bytes(m["photo_path"]), mimetype=mimetype_for(m["photo_path"]),
+    return Response(load_bytes(path), mimetype=mimetype_for(path),
                     headers={"Cache-Control": "public, max-age=86400"})
 
 
@@ -207,6 +231,7 @@ def manage():
             if error:
                 flash(error, "danger")
                 return redirect(url_for("org.manage", year=year, edit=m["id"] if m else None))
+            data["profile_photo_path"] = _profile_photo_of(data["student_code"])
             if m:
                 if "photo_path" in data and m.get("photo_path"):
                     delete_file(m["photo_path"])
@@ -236,7 +261,7 @@ def manage():
                 repo().add("org_members", {"academic_year": year, "position_id": pos["id"], "position_title": "",
                                            "first_name": u.get("first_name") or "", "last_name": u.get("last_name") or "",
                                            "student_code": u.get("student_code") or "", "program_code": u.get("program_code"),
-                                           "photo_path": None, "order": 0, "created_by": current_user()["id"],
+                                           "photo_path": None, "profile_photo_path": u.get("photo_path"), "order": 0, "created_by": current_user()["id"],
                                            "created_at": now_iso()})
                 n += 1
             audit("org.import_holders", "academic_year", str(year), new={"count": n})
@@ -248,6 +273,7 @@ def manage():
     edit = repo().get("org_members", request.args.get("edit")) if request.args.get("edit") else None
     if edit:
         edit["photo"] = photo_url(edit)
+        edit["photo_from_profile"] = not edit.get("photo_path") and bool(edit["photo"])
     return render_template("org/manage.html", year=year, years=_years_with_data(), rows=rows, positions=positions,
                            chart_img=chart_image(year),
                            programs=programs, edit=edit if edit and edit.get("academic_year") == year else None)

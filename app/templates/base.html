@@ -18,10 +18,11 @@
 <body>
 {% macro user_menu() %}
 <li class="nav-item dropdown">
-  <a class="nav-link dropdown-toggle" href="#" data-bs-toggle="dropdown"><span class="avatar">{{ (me.first_name or me.email or '?')[:1]|upper }}</span><span class="user-name">{{ me.first_name or me.email }}</span></a>
+  <a class="nav-link dropdown-toggle" href="#" data-bs-toggle="dropdown"><span class="avatar">{% if my_photo %}<img src="{{ my_photo }}" alt="">{% else %}{{ (me.first_name or me.email or '?')[:1]|upper }}{% endif %}</span><span class="user-name">{{ me.first_name or me.email }}</span></a>
   <ul class="dropdown-menu dropdown-menu-end">
     <li><a class="dropdown-item" href="{{ url_for('dashboard.index') }}"><i class="bi bi-grid me-2"></i>{{ SYSTEM_NAME }}</a></li>
     <li><a class="dropdown-item" href="{{ url_for('auth.profile') }}"><i class="bi bi-person me-2"></i>ข้อมูลของฉัน</a></li>
+    <li><a class="dropdown-item" href="{{ url_for('auth.change_password') }}"><i class="bi bi-key me-2"></i>เปลี่ยนรหัสผ่าน</a></li>
     {% if config.LINE_CHANNEL_ACCESS_TOKEN and config.LINE_CHANNEL_SECRET %}<li><a class="dropdown-item" href="{{ url_for('line.settings') }}"><i class="bi bi-line me-2"></i>แจ้งเตือนทาง LINE</a></li>{% endif %}
     <li><a class="dropdown-item" href="{{ url_for('public.home') }}"><i class="bi bi-globe2 me-2"></i>หน้าเว็บไซต์สโมสร</a></li>
     <li><hr class="dropdown-divider"></li>

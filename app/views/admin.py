@@ -10,7 +10,7 @@ from ..exports import dataset
 from ..rbac import (FUNCTIONS, PERMISSIONS, ROLE_LABELS, can, current_user, current_year, holders_of_role, in_year,
                     login_required, permission_required, roles_for, vacant_fallback_positions)
 from ..seed import OLD_DIVISIONS, OLD_POSITIONS
-from ..services import audit, display_name, notify
+from ..services import audit, display_name, notify, send_email, user_map
 from ..utils import DEFAULT_SETTINGS, form_dt, now_iso, parse_dt, now, settings, sort_thai
 
 bp = Blueprint("admin", __name__, url_prefix="/admin")
@@ -56,7 +56,9 @@ def _filter_users(args):
 @permission_required("admin.manage")
 def users():
     programs = {p["id"]: p for p in repo().all("programs")}
-    return render_template("admin/users.html", users=_filter_users(request.args), programs=programs, args=request.args)
+    pending = sorted(repo().where("password_requests", status="PENDING"), key=lambda r: r["created_at"])
+    return render_template("admin/users.html", users=_filter_users(request.args), programs=programs, args=request.args,
+                           pw_requests=pending, pw_users=user_map(r["user_id"] for r in pending))
 
 
 @dataset("users")
@@ -78,7 +80,21 @@ def user_edit(uid):
     u = repo().get("users", uid)
     if not u:
         abort(404)
-    temp_password = None
+    temp_password = sent_to = send_failed = None
+    known_emails = {u.get("email"), u.get("university_email")} - {None, ""}
+    pending = sorted(repo().where("password_requests", user_id=uid, status="PENDING"), key=lambda r: r["created_at"])
+    req = next((r for r in pending if r["id"] == request.form.get("request_id")), None)
+    if request.method == "POST" and request.form.get("request_id") and not req:
+        flash("คำขอนี้ดำเนินการไปแล้ว", "info")
+        return redirect(url_for("admin.user_edit", uid=uid, _anchor="password"))
+    if request.method == "POST" and request.form.get("action") == "dismiss_request" and req:
+        repo().update("password_requests", req["id"], {"status": "REJECTED", "closed_by": current_user()["id"], "closed_at": now_iso()})
+        audit("user.forgot_dismiss", "user", uid)
+        flash("ปิดคำขอแล้ว รหัสผ่านไม่เปลี่ยน", "info")
+        return redirect(url_for("admin.user_edit", uid=uid, _anchor="password"))
+    if request.method == "POST" and req and req["email"] not in known_emails and not request.form.get("identity_ok"):
+        flash("อีเมลในคำขอไม่ตรงกับบัญชี ต้องยืนยันว่าตรวจตัวตนแล้วก่อนส่งรหัส", "danger")
+        return redirect(url_for("admin.user_edit", uid=uid, _anchor="password"))
     if request.method == "POST" and request.form.get("action") == "temp_password":
         # แสดงรหัสชั่วคราวในหน้านี้ครั้งเดียว (ไม่ redirect และไม่ใส่ใน flash เพื่อไม่ให้ค้างใน cookie)
         temp_password = make_temp_password()
@@ -86,6 +102,19 @@ def user_edit(uid):
                                      "failed_logins": 0, "locked_until": None, "temp_password_at": now_iso()})
         audit("user.temp_password", "user", uid, note="ผู้ดูแลตั้งรหัสผ่านชั่วคราว ผู้ใช้ต้องตั้งรหัสใหม่เมื่อเข้าสู่ระบบ")
         u = repo().get("users", uid)
+        if req:
+            from .auth import site_link
+            ok = send_email(req["email"], "รหัสผ่านชั่วคราว ระบบบริหารสโมสรนักศึกษา",
+                            f"สวัสดี {display_name(u)}\n\nผู้ดูแลระบบสร้างรหัสผ่านชั่วคราวตามคำขอลืมรหัสผ่านของคุณแล้ว\n\n"
+                            f"ชื่อผู้ใช้: {u.get('student_code') or u.get('email')}\nรหัสผ่านชั่วคราว: {temp_password}\n"
+                            f"เข้าสู่ระบบ: {site_link(url_for('auth.login'))}\n\n"
+                            "เมื่อเข้าสู่ระบบแล้ว ระบบจะให้ตั้งรหัสผ่านใหม่ทันที อย่าส่งต่ออีเมลนี้ให้ผู้อื่น\n"
+                            "ถ้าคุณไม่ได้เป็นผู้ขอ กรุณาแจ้งผู้ดูแลระบบ")
+            sent_to, send_failed = (req["email"], None) if ok else (None, req["email"])
+            for r in pending:  # รหัสใหม่ใช้แทนทุกคำขอที่ค้างของบัญชีนี้
+                repo().update("password_requests", r["id"], {"status": "DONE", "closed_by": current_user()["id"], "closed_at": now_iso(),
+                                                             "email_sent": ok and r["id"] == req["id"]})
+            pending = []
     elif request.method == "POST":
         f = request.form
         upd = {
@@ -111,7 +140,8 @@ def user_edit(uid):
     holds = repo().where("position_holders", user_id=uid)
     positions = {p["id"]: p for p in repo().all("positions")}
     return render_template("admin/user_edit.html", u=u, programs=programs, holds=holds, positions=positions,
-                           temp_password=temp_password)
+                           temp_password=temp_password, sent_to=sent_to, send_failed=send_failed,
+                           pw_requests=pending, known_emails=known_emails, mail_ready=bool(current_app.config.get("SMTP_HOST")))
 
 
 TEMP_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789"  # ตัดตัวที่สับสนง่าย เช่น 0/O, 1/l/I

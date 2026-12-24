@@ -5,6 +5,23 @@
 {% call m.page_header('ข้อมูลของฉัน') %}{% endcall %}
 <div class="row g-3">
   <div class="col-lg-6">
+    <div class="card mb-3"><div class="card-header">รูปโปรไฟล์</div><div class="card-body">
+      <div class="d-flex align-items-center gap-3 flex-wrap">
+        <span class="avatar avatar-xl" data-photo-current>{% if my_photo %}<img src="{{ my_photo }}" alt="รูปโปรไฟล์ปัจจุบัน">{% else %}{{ (u.first_name or u.email or '?')[:1]|upper }}{% endif %}</span>
+        <form method="post" enctype="multipart/form-data" data-photo-form class="flex-grow-1" style="min-width:0">{{ m.csrf() }}<input type="hidden" name="action" value="photo">
+          <label class="form-label" for="photo">เลือกรูป</label>
+          <input class="form-control" id="photo" type="file" name="photo" accept="image/jpeg,image/png,image/webp" required>
+          <div data-photo-editor hidden class="mt-3">
+            <canvas class="photo-crop d-block" width="480" height="480" aria-label="ตัวอย่างรูปโปรไฟล์ ลากเพื่อเลื่อนรูป"></canvas>
+            <label class="form-label small mt-2 mb-0" for="photoZoom">ซูม (ลากรูปเพื่อเลื่อนตำแหน่ง)</label>
+            <input class="form-range" id="photoZoom" type="range" min="1" max="4" step="0.02" value="1" style="max-width:15rem">
+          </div>
+          <button class="btn btn-sta mt-2">บันทึกรูป</button>
+        </form>
+      </div>
+      <div class="form-text mt-2">ถ้าคุณมีชื่อในโครงสร้างองค์กร รูปนี้จะแสดงต่อสาธารณะในหน้านั้นด้วย (ยกเว้นเลขานุการใส่รูปอื่นไว้แล้ว)</div>
+      {% if my_photo %}<form method="post" class="mt-2">{{ m.csrf() }}<button class="btn btn-sm btn-outline-danger" name="action" value="photo_delete" data-confirm="ลบรูปโปรไฟล์?">ลบรูป</button></form>{% endif %}
+    </div></div>
     <div class="card mb-3"><div class="card-header">ข้อมูลบัญชี</div>
       <div class="card-body">
         <dl class="row mb-0">
@@ -33,11 +50,8 @@
           <select class="form-select" id="gender" name="gender"><option value="">ไม่ระบุ</option>
             {% for k, l in [('M', 'ชาย'), ('F', 'หญิง')] %}<option value="{{ k }}" {% if u.gender == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
         <button class="btn btn-sta">บันทึก</button></form></div></div>
-    <div class="card mb-3"><div class="card-header">เปลี่ยนรหัสผ่าน</div><div class="card-body">
-      <form method="post">{{ m.csrf() }}<input type="hidden" name="action" value="password">
-        <div class="mb-2"><input class="form-control" type="password" name="old_password" placeholder="รหัสผ่านเดิม" required autocomplete="current-password"></div>
-        <div class="mb-3"><input class="form-control" type="password" name="new_password" placeholder="รหัสผ่านใหม่ (8 ตัวขึ้นไป)" minlength="8" required autocomplete="new-password"></div>
-        <button class="btn btn-outline-secondary">เปลี่ยนรหัสผ่าน</button></form></div></div>
+    <div class="card mb-3"><div class="card-header">รหัสผ่าน</div><div class="card-body">
+      <a class="btn btn-outline-secondary" href="{{ url_for('auth.change_password') }}"><i class="bi bi-key me-1"></i>เปลี่ยนรหัสผ่าน</a></div></div>
     <div class="card"><div class="card-header">ความยินยอมที่ให้ไว้</div>
       <ul class="list-group list-group-flush small">
         {% for c in consents|sort(attribute='granted_at', reverse=True) %}

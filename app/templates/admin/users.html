@@ -3,6 +3,14 @@
 {% block title %}บัญชีผู้ใช้{% endblock %}
 {% block content %}
 {% call m.page_header('บัญชีผู้ใช้', 'ทั้งหมด ' ~ users|length ~ ' บัญชี') %}{{ m.export_buttons('users', args.to_dict()) }}{% endcall %}
+{% if pw_requests %}
+<div class="card mb-3 border-warning"><div class="card-header"><i class="bi bi-key me-1"></i>คำขอลืมรหัสผ่านที่รอดำเนินการ ({{ pw_requests|length }})</div>
+  <ul class="list-group list-group-flush">{% for r in pw_requests %}{% set pu = pw_users.get(r.user_id) %}{% if pu %}
+    <li class="list-group-item d-flex justify-content-between align-items-center gap-2 flex-wrap">
+      <span>{{ pu|uname }} <span class="small text-secondary">{{ pu.student_code or pu.email }} · {{ r.created_at|thaidate }}</span></span>
+      <a class="btn btn-sm btn-sta" href="{{ url_for('admin.user_edit', uid=pu.id) }}#password">ดำเนินการ</a></li>
+  {% endif %}{% endfor %}</ul></div>
+{% endif %}
 <form class="row g-2 mb-3">
   <div class="col-12 col-md-4"><input class="form-control" name="q" value="{{ args.get('q','') }}" placeholder="รหัสนักศึกษา / ชื่อ / อีเมล"></div>
   <div class="col-6 col-md-2"><select class="form-select" name="type"><option value="">ทุกประเภท</option>

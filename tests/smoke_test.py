@@ -990,6 +990,102 @@ with app.app_context():
     check(not repo().get("users", tu["id"])["must_change_password"] and tc.get("/app/").status_code == 200, "new password set, system opens")
     check(any(l.get("action") == "user.temp_password" and l.get("entity_id") == tu["id"] for l in repo().all("audit_logs")), "temp password audited")
 
+    print("== forgot-password request -> admin -> temp password by email")
+    import app.services as services
+    import app.views.admin as admin_views
+    import app.views.auth as auth_views
+    outbox = []
+    real_send = services.send_email
+
+    def fake_send(to, subject, body):
+        outbox.append((to, subject, body))
+        return True
+    auth_views.send_email = admin_views.send_email = fake_send
+    guest = app.test_client()
+    check("/password/forgot" in guest.get("/login").get_data(as_text=True), "login page links to the forgot-password form")
+    get_ok(guest, "/password/forgot")
+    a = guest.post("/password/forgot", data={"identifier": "406111011", "email": tu["email"]}).get_data(as_text=True)
+    b = guest.post("/password/forgot", data={"identifier": "499999999", "email": "x@example.com"}).get_data(as_text=True)
+    check("รับคำขอแล้ว" in a and a == b, "same answer whether or not the account exists")
+    guest.post("/password/forgot", data={"identifier": "406111011", "email": tu["email"]})
+    guest.post("/password/forgot", data={"identifier": "406111011", "email": "evil@example.com"})
+    reqs = {r["email"]: r for r in repo().all("password_requests")}
+    check(len(repo().all("password_requests")) == 2 and len(reqs) == 2, "duplicate and unknown requests not stored")
+    adm_id = repo().where("users", email="admin@demo.local")[0]["id"]
+    check(any(n["title"] == "มีคำขอลืมรหัสผ่าน" for n in repo().where("notifications", user_id=adm_id)), "admin notified")
+    check("คำขอลืมรหัสผ่านที่รอดำเนินการ (2)" in admin.get("/admin/users").get_data(as_text=True), "pending requests on users page")
+    url = f"/admin/users/{tu['id']}"
+    check("ไม่ตรงกับอีเมลของบัญชี" in admin.get(url).get_data(as_text=True), "mismatched email flagged")
+    before = repo().get("users", tu["id"])["password_hash"]
+    admin.post(url, data={"action": "temp_password", "request_id": reqs["evil@example.com"]["id"]})
+    check(not outbox and repo().get("users", tu["id"])["password_hash"] == before, "mismatched email needs identity check")
+    admin.post(url, data={"action": "dismiss_request", "request_id": reqs["evil@example.com"]["id"]})
+    page = admin.post(url, data={"action": "temp_password", "request_id": reqs[tu["email"]]["id"]}).get_data(as_text=True)
+    temp = page.split('id="tempPw">')[1].split("<")[0]
+    check(len(outbox) == 1 and outbox[0][0] == tu["email"] and temp in outbox[0][2], "temp password emailed to the requested address")
+    check({r["status"] for r in repo().all("password_requests")} == {"DONE", "REJECTED"}, "requests closed")
+    admin.post(url, data={"action": "temp_password", "request_id": reqs[tu["email"]]["id"]})
+    check(len(outbox) == 1, "a closed request cannot be reused")
+    tc = app.test_client()
+    tc.post("/login", data={"identifier": "406111011", "password": temp})
+    tc.post("/password/new", data={"new_password": PW, "new_password2": PW})
+    check(tc.get("/app/").status_code == 200, "user sets a new password")
+
+    print("== change password by university email link")
+    outbox.clear()
+    check("ยังไม่ได้ตั้งค่าการส่งอีเมล" in tc.get("/password/change").get_data(as_text=True), "no SMTP: email option explained")
+    check(tc.post("/password/change", data={"action": "send_link"}).status_code == 400, "no SMTP: cannot send")
+    app.config["SMTP_HOST"] = "smtp.test"
+    tc.post("/password/change", data={"action": "set_email", "university_email": "a@evil-yru.ac.th.com", "password": PW})
+    tc.post("/password/change", data={"action": "set_email", "university_email": "a@xyru.ac.th", "password": PW})
+    tc.post("/password/change", data={"action": "set_email", "university_email": "406111011@yru.ac.th", "password": "wrong"})
+    check(not repo().get("users", tu["id"]).get("university_email"), "bad domain or wrong password rejected")
+    tc.post("/password/change", data={"action": "set_email", "university_email": "406111011@yru.ac.th", "password": PW})
+    tc.post("/password/change", data={"action": "send_link"})
+    tc.post("/password/change", data={"action": "send_link"})
+    links = [re.search(r"/password/reset/\S+", o[2]).group(0) for o in outbox]
+    check(len(links) == 2 and outbox[0][0] == "406111011@yru.ac.th", "link sent to university email")
+    check(tc.get(links[0]).status_code == 410 and tc.get(links[1]).status_code == 200, "a new link cancels the old one")
+    check("/login" in app.test_client().get(links[1]).headers.get("Location", ""), "first use of an address needs login")
+    r = tc.post(links[1], data={"new_password": "newpass99", "new_password2": "newpass99"})
+    check(r.status_code == 302 and tc.get("/app/").status_code == 302, "password set, signed out")
+    check(app.test_client().get(links[1]).status_code == 410, "link works once")
+    tc.post("/login", data={"identifier": "406111011", "password": "newpass99"})
+    tc.post("/password/change", data={"action": "send_link"})
+    tc.post("/password/change", data={"action": "send_link"})
+    check(len(outbox) == 3, "at most 3 links per hour")
+    link = re.search(r"/password/reset/\S+", outbox[-1][2]).group(0)
+    g2 = app.test_client()
+    check(g2.get(link).status_code == 200, "verified address: link works on another device")
+    prid = [r for r in repo().where("password_resets", user_id=tu["id"]) if not r["used"]][0]["id"]
+    repo().update("password_resets", prid, {"expires_at": "2020-01-01T00:00:00+07:00"})
+    check(g2.get(link).status_code == 410, "expired link rejected")
+    tc.post("/profile", data={"action": "password", "old_password": "newpass99", "new_password": PW})
+    client_for("406111011")
+    app.config["SMTP_HOST"] = ""
+    auth_views.send_email = admin_views.send_email = real_send
+
+    print("== profile photo feeds the org chart")
+    from app.rbac import current_year as _cy
+    su = repo().where("users", student_code="406865010")[0]
+    om = repo().add("org_members", {"academic_year": _cy(), "position_id": "PRES_SEC", "first_name": "ก", "last_name": "ข",
+                                    "student_code": "406865010", "photo_path": None, "order": 0})
+    check(guest.get(f"/org/photo/{om}").status_code == 404, "no photo yet")
+    stu.post("/profile", data={"action": "photo", "photo": (io.BytesIO(b"not an image"), "x.jpg")}, content_type="multipart/form-data")
+    check(not repo().get("users", su["id"]).get("photo_path"), "fake image rejected")
+    stu.post("/profile", data={"action": "photo", "photo": (io.BytesIO(jpg), "me.jpg")}, content_type="multipart/form-data")
+    check(stu.get("/profile/photo").data == jpg and "/profile/photo?v=" in stu.get("/app/").get_data(as_text=True), "own photo in header")
+    check(guest.get("/profile/photo").status_code == 302, "profile photo itself is not public")
+    check(guest.get(f"/org/photo/{om}").data == jpg and f"/org/photo/{om}" in guest.get("/org/").get_data(as_text=True), "org chart uses the profile photo")
+    asec.post("/org/manage", data={"action": "save", "year": _cy(), "member_id": om, "first_name": "ก", "last_name": "ข", "student_code": "406865010",
+                                   "position_id": "PRES_SEC", "photo": (io.BytesIO(jpg + b"2"), "s.jpg")}, content_type="multipart/form-data")
+    check(guest.get(f"/org/photo/{om}").data == jpg + b"2", "secretary's photo wins")
+    stu.post("/profile", data={"action": "photo_delete"})
+    check(stu.get("/profile/photo").status_code == 404 and not repo().get("org_members", om)["profile_photo_path"], "photo removed everywhere")
+    ohtml = guest.get("/org/").get_data(as_text=True)
+    check('<div class="oc-pos">เลขานุการ</div>' in ohtml and '<div class="oc-pos">เลขานุการนายก</div>' not in ohtml, "short label in the chart box")
+    asec.post("/org/manage", data={"action": "delete", "year": _cy(), "member_id": om})
+
     print("== home hero editor (admin + ADMIN_SEC)")
     check("พื้นที่ของนักศึกษา" in app.test_client().get("/").get_data(as_text=True), "home hero shows default text")
     get_ok(asec, "/manage/banners", "ADMIN_SEC opens the home page editor")
@@ -1037,7 +1133,7 @@ with app.app_context():
     psec.post("/org/manage", data={"action": "import", "year": 2569})
     imported = repo().where("org_members", academic_year=2569)
     check(len(imported) > 5 and all(set(x) <= {"id", "academic_year", "position_id", "position_title", "first_name", "last_name", "student_code",
-                                                 "program_code", "photo_path", "order", "created_by", "created_at"} for x in imported),
+                                                 "program_code", "photo_path", "profile_photo_path", "order", "created_by", "created_at"} for x in imported),
           "import from holders copies only the disclosable fields")
     page = guest2.get("/org/").get_data(as_text=True)
     check("กองบริหารและสัมพันธ์" in page and "@demo.local" not in page, "org page grouped by division, no account email")

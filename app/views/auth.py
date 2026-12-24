@@ -1,13 +1,17 @@
 """บัญชีผู้ใช้: ลงทะเบียน เข้าสู่ระบบ ความยินยอม (AUTH-01..06)"""
+import hashlib
+import re
+import secrets
 from datetime import timedelta
 
-from flask import Blueprint, abort, current_app, flash, redirect, render_template, request, session, url_for
+from flask import Blueprint, Response, abort, current_app, flash, redirect, render_template, request, session, url_for
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from ..db import repo
 from ..rbac import current_user, login_required, user_holdings
 from ..seed import run_seed
-from ..services import audit, notify
+from ..services import audit, display_name, notify, send_email
+from ..storage import UploadError, delete_file, load_bytes, mimetype_for, save_bytes, validate_upload
 from ..utils import now, now_iso, parse_dt, parse_student_code, plus_days, setting, to_iso
 
 bp = Blueprint("auth", __name__)
@@ -17,6 +21,10 @@ CONSENT_PURPOSES = {
 }
 MAX_FAILED = 5
 LOCK_MINUTES = 15
+RESET_MINUTES = 30        # อายุลิงก์ยืนยันเปลี่ยนรหัสผ่าน
+RESET_PER_HOUR = 3        # จำนวนลิงก์ที่ขอได้ต่อบัญชีต่อชั่วโมง
+FORGOT_MAX_PENDING = 3    # คำขอลืมรหัสผ่านที่ค้างได้ต่อบัญชี
+EMAIL_RE = re.compile(r"^[^@\s<>,;]+@[^@\s<>,;]+\.[^@\s<>,;]+$")
 
 
 def _find_user(identifier):
@@ -170,6 +178,172 @@ def new_password():
     return render_template("auth/new_password.html")
 
 
+# ---------- เปลี่ยนรหัสผ่านโดยยืนยันทางเมลมหาวิทยาลัย ----------
+def is_university_email(email):
+    host = (email or "").lower().rpartition("@")[2]
+    domain = current_app.config["UNIVERSITY_EMAIL_DOMAIN"]
+    return bool(EMAIL_RE.match(email or "")) and (host == domain or host.endswith("." + domain))
+
+
+def university_email(u):
+    if u.get("university_email"):
+        return u["university_email"]
+    return u["email"] if is_university_email(u.get("email")) else None
+
+
+def mask_email(email):
+    name, _, host = (email or "").partition("@")
+    return f"{name[:3]}{'•' * max(2, len(name) - 4)}{name[-1:] if len(name) > 4 else ''}@{host}"
+
+
+def site_link(path):
+    """ลิงก์เต็มสำหรับใส่ในอีเมล"""
+    return (current_app.config.get("SITE_URL") or request.url_root).rstrip("/") + path
+
+
+def _hash(text):
+    return hashlib.sha256((text or "").encode()).hexdigest()
+
+
+def _send_reset_link(u, email):
+    """คืนข้อความผิดพลาด หรือ None ถ้าส่งแล้ว"""
+    hour_ago = now() - timedelta(hours=1)
+    recent = [r for r in repo().where("password_resets", user_id=u["id"]) if parse_dt(r["created_at"]) > hour_ago]
+    if len(recent) >= RESET_PER_HOUR:
+        return "ขอลิงก์บ่อยเกินไป กรุณารอ 1 ชั่วโมงแล้วลองใหม่ (ตรวจกล่องจดหมายขยะด้วย)"
+    token = secrets.token_urlsafe(32)
+    for r in recent:
+        repo().update("password_resets", r["id"], {"used": True})  # ลิงก์เก่าใช้ไม่ได้เมื่อขอใหม่
+    # เก็บเฉพาะ hash ของ token และผูกกับรหัสผ่านปัจจุบัน: รหัสเปลี่ยนเมื่อใด ลิงก์ที่ค้างใช้ไม่ได้ทันที
+    repo().set("password_resets", _hash(token), {
+        "user_id": u["id"], "email": email, "pw_tag": _hash(u.get("password_hash")), "used": False,
+        "created_at": now_iso(), "expires_at": to_iso(now() + timedelta(minutes=RESET_MINUTES))})
+    ok = send_email(email, "ยืนยันการเปลี่ยนรหัสผ่าน ระบบบริหารสโมสรนักศึกษา",
+                    f"สวัสดี {display_name(u)}\n\nมีคำขอเปลี่ยนรหัสผ่านของบัญชีคุณ เปิดลิงก์นี้เพื่อตั้งรหัสผ่านใหม่ (ใช้ได้ครั้งเดียว ภายใน {RESET_MINUTES} นาที)\n\n"
+                    f"{site_link(url_for('auth.reset_password', token=token))}\n\n"
+                    "ถ้าคุณไม่ได้เป็นผู้ขอ ไม่ต้องทำอะไร รหัสผ่านเดิมยังใช้ได้ตามปกติ")
+    if not ok:
+        repo().delete("password_resets", _hash(token))
+        return "ส่งอีเมลไม่สำเร็จ กรุณาลองใหม่ภายหลัง หรือเปลี่ยนด้วยรหัสผ่านเดิม"
+    audit("user.reset_link", "user", u["id"])
+    return None
+
+
+@bp.route("/password/change", methods=["GET", "POST"])
+@login_required
+def change_password():
+    u = current_user()
+    mail_ready = bool(current_app.config.get("SMTP_HOST"))
+    if request.method == "POST":
+        action = request.form.get("action")
+        if action == "set_email":
+            email = (request.form.get("university_email") or "").strip().lower()
+            if not check_password_hash(u["password_hash"], request.form.get("password", "")):
+                flash("รหัสผ่านปัจจุบันไม่ถูกต้อง", "danger")
+            elif not is_university_email(email):
+                flash(f"ต้องเป็นเมลมหาวิทยาลัยที่ลงท้ายด้วย {current_app.config['UNIVERSITY_EMAIL_DOMAIN']}", "danger")
+            elif any(x["id"] != u["id"] for x in repo().where("users", email=email) + repo().where("users", university_email=email)):
+                flash("เมลนี้ผูกกับบัญชีอื่นแล้ว", "danger")
+            else:
+                repo().update("users", u["id"], {"university_email": email})
+                audit("user.university_email", "user", u["id"])
+                flash("บันทึกเมลมหาวิทยาลัยแล้ว", "success")
+        elif action == "send_link" and mail_ready and university_email(u):
+            error = _send_reset_link(u, university_email(u))
+            flash(error or f"ส่งลิงก์ยืนยันไปที่ {mask_email(university_email(u))} แล้ว ลิงก์ใช้ได้ภายใน {RESET_MINUTES} นาที",
+                  "danger" if error else "success")
+        else:
+            abort(400)
+        return redirect(url_for("auth.change_password"))
+    email = university_email(u)
+    return render_template("auth/change_password.html", mail_ready=mail_ready, masked=mask_email(email) if email else None,
+                           domain=current_app.config["UNIVERSITY_EMAIL_DOMAIN"], minutes=RESET_MINUTES)
+
+
+@bp.route("/password/reset/<token>", methods=["GET", "POST"])
+def reset_password(token):
+    r = repo().get("password_resets", _hash(token))
+    u = repo().get("users", r["user_id"]) if r else None
+    expires = parse_dt(r["expires_at"]) if r else None
+    if (not u or r.get("used") or expires < now() or r["pw_tag"] != _hash(u.get("password_hash"))
+            or r["email"] != university_email(u) or u.get("status") != "ACTIVE"):
+        return render_template("auth/reset_password.html", valid=False), 410
+    me = current_user()
+    if u.get("verified_email") != r["email"] and (not me or me["id"] != u["id"]):
+        # เมลที่ยังไม่เคยยืนยันอาจพิมพ์ผิดเป็นของคนอื่น ครั้งแรกจึงต้องเข้าสู่ระบบบัญชีนั้นอยู่ด้วย
+        flash("ใช้เมลนี้ยืนยันครั้งแรก กรุณาเข้าสู่ระบบด้วยบัญชีของคุณก่อน แล้วระบบจะพาไปตั้งรหัสผ่านใหม่", "info")
+        return redirect(url_for("auth.login", next=request.path))
+    if request.method == "POST":
+        pw = request.form.get("new_password") or ""
+        if len(pw) < 8:
+            flash("รหัสผ่านต้องยาวอย่างน้อย 8 ตัวอักษร", "danger")
+        elif pw != request.form.get("new_password2"):
+            flash("รหัสผ่านสองช่องไม่ตรงกัน", "danger")
+        else:
+            repo().update("password_resets", r["id"], {"used": True})
+            repo().update("users", u["id"], {"password_hash": generate_password_hash(pw), "must_change_password": False,
+                                             "temp_password_at": None, "failed_logins": 0, "locked_until": None,
+                                             "verified_email": r["email"]})
+            audit("user.change_password", "user", u["id"], note="ยืนยันทางเมลมหาวิทยาลัย", actor_id=u["id"])
+            notify(u["id"], "รหัสผ่านของคุณถูกเปลี่ยนแล้ว", "เปลี่ยนผ่านลิงก์ทางเมลมหาวิทยาลัย หากไม่ใช่คุณ กรุณาแจ้งผู้ดูแลระบบทันที",
+                   url_for("auth.profile"))
+            session.clear()
+            flash("ตั้งรหัสผ่านใหม่แล้ว กรุณาเข้าสู่ระบบด้วยรหัสผ่านใหม่", "success")
+            return redirect(url_for("auth.login"))
+    resp = current_app.make_response(render_template("auth/reset_password.html", valid=True, masked=mask_email(r["email"])))
+    resp.headers["Referrer-Policy"] = "same-origin"  # ไม่ให้ token ในลิงก์หลุดไปเว็บอื่น
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+
+# ---------- ยื่นคำขอลืมรหัสผ่าน (ผู้ดูแลสร้างรหัสชั่วคราว แล้วระบบส่งไปที่อีเมลในคำขอ) ----------
+@bp.route("/password/forgot", methods=["GET", "POST"])
+def forgot_password():
+    if request.method == "POST":
+        f = request.form
+        email = (f.get("email") or "").strip().lower()[:120]
+        if not (f.get("identifier") or "").strip() or not EMAIL_RE.match(email):
+            flash("กรุณากรอกรหัสนักศึกษาหรืออีเมลที่ลงทะเบียน และอีเมลสำหรับรับรหัสให้ถูกต้อง", "danger")
+            return render_template("auth/forgot_password.html", form=f)
+        u = _find_user(f.get("identifier"))
+        pending = repo().where("password_requests", user_id=u["id"], status="PENDING") if u else []
+        if u and len(pending) < FORGOT_MAX_PENDING and not any(p["email"] == email for p in pending):
+            repo().add("password_requests", {"user_id": u["id"], "email": email, "phone": (f.get("phone") or "").strip()[:20],
+                                             "status": "PENDING", "created_at": now_iso()})
+            audit("user.forgot_password", "user", u["id"], actor_id=None)
+            admins = [a["id"] for a in repo().all("users") if "SYS_ADMIN" in (a.get("system_roles") or [])]
+            notify(admins, "มีคำขอลืมรหัสผ่าน", f"{display_name(u)} ({u.get('student_code') or u.get('email')})",
+                   url_for("admin.user_edit", uid=u["id"]) + "#password")
+        # ตอบเหมือนกันทุกกรณี เพื่อไม่บอกว่ามีบัญชีนี้ในระบบหรือไม่
+        return render_template("auth/forgot_password.html", sent=True)
+    return render_template("auth/forgot_password.html", form={})
+
+
+# ---------- รูปโปรไฟล์ ----------
+def profile_photo_url(u):
+    if not u or not u.get("photo_path"):
+        return None
+    return url_for("auth.my_photo", v=_hash(u["photo_path"])[:8])
+
+
+@bp.route("/profile/photo")
+@login_required
+def my_photo():
+    path = current_user().get("photo_path")
+    if not path:
+        abort(404)
+    return Response(load_bytes(path), mimetype=mimetype_for(path), headers={"Cache-Control": "private, max-age=86400"})
+
+
+def _save_photo(u, path):
+    from .org import sync_profile_photo
+    repo().update("users", u["id"], {"photo_path": path})
+    sync_profile_photo(u, path)
+    if u.get("photo_path"):
+        delete_file(u["photo_path"])
+    audit("user.photo", "user", u["id"], note="เปลี่ยนรูป" if path else "ลบรูป")
+
+
 @bp.route("/logout", methods=["POST"])
 def logout():
     session.clear()
@@ -190,6 +364,16 @@ def profile():
             repo().update("users", u["id"], upd)
             audit("user.update_contact", "user", u["id"])
             flash("บันทึกแล้ว", "success")
+        elif action == "photo":
+            try:
+                blob, ext, ctype = validate_upload(request.files.get("photo"), images_only=True, allow_pdf=False)
+                _save_photo(u, save_bytes("profile", blob, ext, ctype))
+                flash("บันทึกรูปโปรไฟล์แล้ว", "success")
+            except UploadError as e:
+                flash(f"รูปโปรไฟล์: {e}", "danger")
+        elif action == "photo_delete":
+            _save_photo(u, None)
+            flash("ลบรูปโปรไฟล์แล้ว", "info")
         elif action == "password":
             if not check_password_hash(u["password_hash"], request.form.get("old_password", "")):
                 flash("รหัสผ่านเดิมไม่ถูกต้อง", "danger")
@@ -200,6 +384,7 @@ def profile():
                                                  "must_change_password": False, "temp_password_at": None})
                 audit("user.change_password", "user", u["id"])
                 flash("เปลี่ยนรหัสผ่านแล้ว", "success")
+            return redirect(url_for("auth.change_password"))
         return redirect(url_for("auth.profile"))
     program = repo().get("programs", u.get("program_code")) if u.get("program_code") else None
     consents = repo().where("consents", user_id=u["id"])

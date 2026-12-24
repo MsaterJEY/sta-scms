@@ -122,6 +122,67 @@
     input.files = dt.files;
   });
 
+  // ---------- รูปโปรไฟล์: ดูตัวอย่าง ลาก/ซูมเลือกส่วน แล้วส่งเป็นรูปจัตุรัส ----------
+  const photoForm = document.querySelector('[data-photo-form]');
+  if (photoForm) {
+    const input = photoForm.querySelector('input[type=file]');
+    const editor = photoForm.querySelector('[data-photo-editor]');
+    const canvas = editor.querySelector('canvas');
+    const zoom = editor.querySelector('input[type=range]');
+    const S = canvas.width;
+    let img = null; let x = 0; let y = 0; let drag = null;
+    const draw = () => {
+      const k = Math.max(S / img.width, S / img.height) * zoom.value;
+      const w = img.width * k; const h = img.height * k;
+      x = Math.min(0, Math.max(S - w, x)); y = Math.min(0, Math.max(S - h, y));
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, S, S);
+      ctx.drawImage(img, x, y, w, h);
+    };
+    input.addEventListener('change', () => {
+      const file = input.files[0];
+      img = null; editor.hidden = true;
+      if (!file) return;
+      const url = URL.createObjectURL(file);
+      const im = new Image();
+      im.onload = () => {
+        URL.revokeObjectURL(url);
+        img = im; zoom.value = 1; editor.hidden = false;
+        const k = Math.max(S / im.width, S / im.height);
+        x = (S - im.width * k) / 2; y = (S - im.height * k) / 2;
+        draw();
+      };
+      im.onerror = () => { URL.revokeObjectURL(url); alert('เปิดรูปนี้ไม่ได้ กรุณาใช้ไฟล์ JPG, PNG หรือ WebP'); input.value = ''; };
+      im.src = url;
+    });
+    let last = 1;
+    zoom.addEventListener('input', () => {
+      const r = zoom.value / last; last = zoom.value;
+      x = S / 2 - (S / 2 - x) * r; y = S / 2 - (S / 2 - y) * r;
+      if (img) draw();
+    });
+    input.addEventListener('change', () => { last = 1; });
+    canvas.addEventListener('pointerdown', (e) => { drag = [e.clientX, e.clientY]; canvas.setPointerCapture(e.pointerId); });
+    canvas.addEventListener('pointermove', (e) => {
+      if (!drag || !img) return;
+      const k = S / canvas.clientWidth;
+      x += (e.clientX - drag[0]) * k; y += (e.clientY - drag[1]) * k;
+      drag = [e.clientX, e.clientY];
+      draw();
+    });
+    ['pointerup', 'pointercancel'].forEach((t) => canvas.addEventListener(t, () => { drag = null; }));
+    photoForm.addEventListener('submit', (e) => {
+      if (!img) return;
+      e.preventDefault();
+      canvas.toBlob((blob) => {
+        const dt = new DataTransfer();
+        dt.items.add(new File([blob], 'profile.jpg', { type: 'image/jpeg' }));
+        input.files = dt.files;
+        photoForm.submit();
+      }, 'image/jpeg', 0.88);
+    });
+  }
+
   // ---------- แถบบนสุด: ปรับขนาดตัวอักษร + เปลี่ยนภาษา (จำค่าไว้ใน localStorage) ----------
   const root = document.documentElement;
   const store = {

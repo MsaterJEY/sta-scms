@@ -11,7 +11,7 @@ SITE_NAME = "สโมสรนักศึกษาคณะวิทยาศ�
 SYSTEM_NAME = "ระบบบริหารสโมสรนักศึกษา"
 
 # หน้าที่ใช้หน้าตาเว็บไซต์สโมสร (ไม่มีแถบเมนูระบบ) นอกจาก blueprint public ทั้งหมด
-WEBSITE_ENDPOINTS = {"org.index", "auth.login", "auth.register", "auth.setup", "tickets.anon"}
+WEBSITE_ENDPOINTS = {"org.index", "auth.login", "auth.register", "auth.setup", "auth.forgot_password", "auth.reset_password", "tickets.anon"}
 # เปิดได้โดยไม่ต้องเข้าสู่ระบบ: หน้าเว็บไซต์ รูปที่หน้าเว็บใช้ และ endpoint ที่ตรวจสิทธิ์เอง (webhook, cron, เรื่องนิรนาม)
 OPEN_BLUEPRINTS = {"public", "static"}
 OPEN_ENDPOINTS = WEBSITE_ENDPOINTS | {
@@ -71,6 +71,7 @@ def create_app(config_object=Config, **overrides):
             unread = len(repo().where("notifications", user_id=u["id"], is_read=False))
         return {
             "me": u,
+            "my_photo": auth.profile_photo_url(u),
             "my_roles": rbac.roles(),
             "activities_on": bool(app.config.get("ACTIVITIES_ENABLED")),
             "can": rbac.can,

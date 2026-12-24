@@ -33,6 +33,8 @@ class Config:
     SMTP_USER = os.environ.get("SMTP_USER", "")
     SMTP_PASSWORD = os.environ.get("SMTP_PASSWORD", "")
     SMTP_FROM = os.environ.get("SMTP_FROM", "")
+    # โดเมนเมลมหาวิทยาลัย (รวมโดเมนย่อย) ที่ใช้ยืนยันการเปลี่ยนรหัสผ่าน
+    UNIVERSITY_EMAIL_DOMAIN = os.environ.get("UNIVERSITY_EMAIL_DOMAIN", "yru.ac.th").strip().lower()
     SITE_URL = os.environ.get("SITE_URL", "")
     # LINE Official Account (Messaging API) — ไม่ตั้ง = ปิดการแจ้งเตือนทาง LINE
     LINE_CHANNEL_ACCESS_TOKEN = os.environ.get("LINE_CHANNEL_ACCESS_TOKEN", "")
