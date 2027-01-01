@@ -25,10 +25,10 @@
         <div>{{ r.name }} <span class="badge text-bg-{{ lv[1] }}">{{ lv[0] }}</span>{% if r.id == me.id %} <span class="small text-secondary">(คุณ)</span>{% endif %}</div>
         <div class="small text-secondary text-break">{{ r.code }}{% if r.positions %} · {{ r.positions|join(', ') }}{% endif %}</div>
       </div>
-      <div class="small text-end text-nowrap {{ 'text-success fw-semibold' if r.online else 'text-secondary' }}">{{ 'ออนไลน์' if r.online else r.ago }}</div>
+      <div class="small text-end text-nowrap {{ 'text-success fw-semibold' if r.online else 'text-secondary' }}">{% if r.online %}<span class="online-stay" data-elapsed="{{ r.stay }}" title="เวลาที่อยู่ในระบบครั้งนี้">{{ r.stay_text }}</span><span>ออนไลน์</span>{% else %}{{ r.ago }}{% endif %}</div>
     </li>
     {% else %}<li class="list-group-item">{{ m.empty('ไม่พบผู้ใช้ตามตัวกรอง') }}</li>{% endfor %}
   </ul></div>
 </div>
-<p class="small text-secondary mt-2 mb-0">ถือว่าออนไลน์เมื่อใช้งานภายใน {{ minutes }} นาทีที่ผ่านมา ระบบเก็บเฉพาะเวลาใช้งานล่าสุด ไม่เก็บว่าเปิดหน้าไหน</p>
+<p class="small text-secondary mt-2 mb-0">ถือว่าออนไลน์เมื่อใช้งานภายใน {{ minutes }} นาทีที่ผ่านมา เวลาที่อยู่ในระบบเริ่มนับใหม่เมื่อหยุดใช้งานเกิน {{ minutes }} นาทีหรือออกจากระบบ ระบบเก็บเฉพาะเวลา ไม่เก็บว่าเปิดหน้าไหน</p>
 {% endblock %}

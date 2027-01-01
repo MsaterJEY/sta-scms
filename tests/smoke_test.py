@@ -642,7 +642,21 @@ with app.app_context():
     onl = client_for("406765009")
     onl_id = repo().where("users", student_code="406765009")[0]["id"]
     onl.get("/app/")
-    check(repo().get("presence", onl_id) and set(repo().get("presence", onl_id)) == {"id", "last_seen"}, "opening a page stores last-seen time only")
+    check(repo().get("presence", onl_id) and set(repo().get("presence", onl_id)) == {"id", "since", "last_seen"}, "opening a page stores times only")
+    from app import presence as _pr
+    ago_iso = lambda **k: (now() - timedelta(**k)).isoformat()
+    with app.test_request_context():
+        repo().set("presence", onl_id, {"since": ago_iso(minutes=12), "last_seen": ago_iso(minutes=3)})
+        _pr._save(onl_id)
+        row = next(x for x in _pr.recent() if x["id"] == onl_id)
+        check(719 <= row["stay"] <= 725 and row["online"], "time in the system keeps counting while in use")
+        repo().set("presence", onl_id, {"since": ago_iso(hours=2), "last_seen": ago_iso(minutes=6)})
+        _pr._save(onl_id)
+        check(next(x for x in _pr.recent() if x["id"] == onl_id)["stay"] < 5, "time restarts after being away over 5 minutes")
+        repo().set("presence", onl_id, {"last_seen": ago_iso(minutes=2)})
+        _pr._save(onl_id)
+        check(119 <= next(x for x in _pr.recent() if x["id"] == onl_id)["stay"] <= 125, "older records without a start time still work")
+    check([_pr.duration(n) for n in (7, 725, 3725)] == ["7 วินาที", "12 นาที 05 วินาที", "1 ชม. 2 นาที 05 วินาที"], "duration wording")
     page = get_ok(admin, "/admin/online").get_data(as_text=True)
     me9 = repo().get("users", onl_id)
     check(me9["first_name"] in page and "บอร์ด" in page, "admin sees who is online with permission level")

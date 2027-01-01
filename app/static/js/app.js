@@ -513,6 +513,17 @@ window.staText = (text, values = {}) => ((window.STA_TEXT || {})[text] || text).
     document.addEventListener('visibilitychange', ping);
   }
 
+  // เวลาที่อยู่ในระบบ นับต่อทุกวินาทีจากค่าที่เซิร์ฟเวอร์ส่งมา: <span data-elapsed="วินาที"> (รูปแบบเดียวกับ presence.duration)
+  if (document.querySelector('[data-elapsed], #onlineList')) {
+    const from = new WeakMap();
+    setInterval(() => document.querySelectorAll('[data-elapsed]').forEach((el) => {
+      if (!from.has(el)) from.set(el, Date.now() - Number(el.dataset.elapsed) * 1000 - 1000);
+      const n = Math.floor((Date.now() - from.get(el)) / 1000);
+      const h = Math.floor(n / 3600); const m = Math.floor(n / 60) % 60; const s = n % 60;
+      el.textContent = `${h ? `${h} ชม. ` : ''}${h || m ? `${m} นาที ${String(s).padStart(2, '0')}` : s} วินาที`;
+    }), 1000);
+  }
+
   // ส่วนของหน้าที่ดึงข้อมูลใหม่เอง: <div id="..." data-refresh="วินาที">
   const auto = document.querySelector('[data-refresh][id]');
   if (auto) {

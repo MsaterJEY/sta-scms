@@ -1,6 +1,7 @@
-"""ผู้ใช้ที่กำลังใช้งานอยู่: เก็บเฉพาะ "เวลาใช้งานล่าสุด" ของแต่ละบัญชี ไม่เก็บว่าเปิดหน้าไหนหรือทำอะไร
+"""ผู้ใช้ที่กำลังใช้งานอยู่: เก็บเฉพาะเวลาที่เริ่มใช้และ "เวลาใช้งานล่าสุด" ของแต่ละบัญชี ไม่เก็บว่าเปิดหน้าไหนหรือทำอะไร
 
-- collection presence รหัสเอกสาร = user_id, {last_seen}
+- collection presence รหัสเอกสาร = user_id, {since, last_seen}
+- since = เวลาที่เริ่มใช้งานครั้งนี้ เริ่มนับใหม่เมื่อหายไปเกิน ONLINE_MINUTES หรือออกจากระบบ
 - บันทึกเมื่อเปิดหน้าเว็บ (ไม่ถี่กว่า TOUCH_SECONDS) และจากเบราว์เซอร์ทุก 3 นาทีขณะที่แท็บเปิดให้เห็นอยู่ (app.js)
 - ถือว่าออนไลน์เมื่อใช้งานภายใน ONLINE_MINUTES ออกจากระบบแล้วหายทันที
 """
@@ -28,7 +29,10 @@ LEVELS = {
 
 
 def _save(uid):
-    repo().set("presence", uid, {"last_seen": now_iso()})
+    old = repo().get("presence", uid) or {}
+    last = parse_dt(old.get("last_seen"))
+    here = last and now() - last < timedelta(minutes=ONLINE_MINUTES)
+    repo().set("presence", uid, {"since": (old.get("since") or old["last_seen"]) if here else now_iso(), "last_seen": now_iso()})
     session["seen"] = int(now().timestamp())
 
 
@@ -74,6 +78,12 @@ def ago(seconds):
     return f"{seconds // 3600} ชั่วโมงที่แล้ว"
 
 
+def duration(seconds):
+    """เวลาที่อยู่ในระบบ เช่น 12 นาที 05 วินาที (app.js นับต่อทุกวินาทีในรูปแบบเดียวกัน)"""
+    h, m, s = seconds // 3600, seconds // 60 % 60, seconds % 60
+    return (f"{h} ชม. " if h else "") + (f"{m} นาที " if h or m else "") + (f"{s:02d}" if h or m else str(s)) + " วินาที"
+
+
 def recent():
     """บัญชีที่ใช้งานใน 24 ชั่วโมง ล่าสุดขึ้นก่อน"""
     t = now()
@@ -84,7 +94,9 @@ def recent():
             continue
         holdings = user_holdings(u["id"])
         secs = max(0, int((t - parse_dt(p["last_seen"])).total_seconds()))
+        stay = max(0, int((t - (parse_dt(p.get("since")) or parse_dt(p["last_seen"]))).total_seconds()))
         rows.append({"id": u["id"], "name": display_name(u), "code": u.get("student_code") or u.get("email") or "",
                      "level": level_of(u, holdings), "positions": [h["position"].get("name") or "" for h in holdings],
-                     "last_seen": p["last_seen"], "ago": ago(secs), "online": secs < ONLINE_MINUTES * 60})
+                     "last_seen": p["last_seen"], "ago": ago(secs), "online": secs < ONLINE_MINUTES * 60,
+                     "stay": stay, "stay_text": duration(stay)})
     return sorted(rows, key=lambda r: r["last_seen"], reverse=True)
