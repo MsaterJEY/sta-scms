@@ -3,15 +3,16 @@
 {% block title %}แก้ไขผู้ใช้{% endblock %}
 {% block content %}
 {% call m.page_header('แก้ไขผู้ใช้: ' ~ (u|uname), u.student_code or u.email) %}<a href="{{ url_for('admin.users') }}" class="btn btn-sm btn-outline-secondary">กลับ</a>{% endcall %}
+{% if not manageable and not is_self %}<div class="alert alert-warning"><i class="bi bi-shield-lock me-1"></i>บัญชีนี้เป็น{{ admin_levels[rank] }} ซึ่งระดับเท่ากับหรือสูงกว่าคุณ คุณดูได้แต่แก้ไขไม่ได้</div>{% endif %}
 <div class="row g-3">
 <div class="col-lg-7"><div class="card"><div class="card-body">
-<form method="post">{{ m.csrf() }}
+<form method="post">{{ m.csrf() }}<fieldset {% if not manageable and not is_self %}disabled{% endif %}>
   <div class="row g-3">
     <div class="col-md-6"><label class="form-label">ชื่อ</label><input class="form-control" name="first_name" value="{{ u.first_name or '' }}"></div>
     <div class="col-md-6"><label class="form-label">นามสกุล</label><input class="form-control" name="last_name" value="{{ u.last_name or '' }}"></div>
     <div class="col-md-6"><label class="form-label">ประเภทผู้ใช้</label><select class="form-select" name="account_type">
       {% for t in ['SCI','OTHER_MRU','EXTERNAL'] %}<option {% if u.account_type == t %}selected{% endif %}>{{ t }}</option>{% endfor %}</select></div>
-    <div class="col-md-6"><label class="form-label">สถานะบัญชี</label><select class="form-select" name="status">
+    <div class="col-md-6"><label class="form-label">สถานะบัญชี</label><select class="form-select" name="status" {% if is_self %}disabled title="ระงับบัญชีตัวเองไม่ได้"{% endif %}>
       {% for t in ['ACTIVE','SUSPENDED'] %}<option value="{{ t }}" {% if u.status == t %}selected{% endif %}>{{ STATUS[t][0] }}</option>{% endfor %}</select></div>
     <div class="col-md-6"><label class="form-label">สาขา (แก้ด้วยมือ = MANUAL)</label><select class="form-select" name="program_code"><option value="">-</option>
       {% for p in programs %}<option value="{{ p.id }}" {% if u.program_code == p.id %}selected{% endif %}>{{ p.id }} {{ p.name_th }}</option>{% endfor %}</select>
@@ -19,12 +20,30 @@
     <div class="col-md-3"><label class="form-label">ชั้นปี</label><input class="form-control" type="number" name="year_level" value="{{ u.year_level or '' }}"></div>
     <div class="col-md-3"><label class="form-label">สถานะนักศึกษา</label><select class="form-select" name="student_status">
       {% for k, v in [('STUDYING','กำลังศึกษา'),('GRADUATED','สำเร็จการศึกษา'),('RESIGNED','ลาออก'),('SUSPENDED','พักการเรียน')] %}<option value="{{ k }}" {% if u.student_status == k %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></div>
-    <div class="col-12 form-check ms-2"><input class="form-check-input" type="checkbox" name="sys_admin" id="sa" {% if 'SYS_ADMIN' in (u.system_roles or []) %}checked{% endif %}><label class="form-check-label" for="sa">ผู้ดูแลระบบ (SYS_ADMIN) — ไม่มีสิทธิ์ locked ของตำแหน่งใด</label></div>
   </div>
   <button class="btn btn-sta mt-3">บันทึก (ล้างคิวรอตรวจ)</button>
-</form></div></div></div>
+</fieldset></form></div></div></div>
 <div class="col-lg-5">
-<div class="card mb-3" id="password"><div class="card-header"><i class="bi bi-key me-1"></i>รหัสผ่าน</div><div class="card-body">
+<div class="card mb-3" id="admin-level"><div class="card-header"><i class="bi bi-shield-check me-1"></i>สิทธิ์ผู้ดูแลระบบ</div><div class="card-body">
+  <div class="mb-2">ระดับปัจจุบัน: <b>{{ admin_levels[rank] }}</b></div>
+  {% if levels %}
+  <form method="post">{{ m.csrf() }}<input type="hidden" name="action" value="admin_level">
+    {% for l in levels %}<div class="form-check"><input class="form-check-input" type="radio" name="level" value="{{ l }}" id="lv{{ l }}" {% if l == rank %}checked{% endif %}><label class="form-check-label" for="lv{{ l }}">{{ admin_levels[l] }}</label></div>{% endfor %}
+    <button class="btn btn-sta btn-sm mt-2" data-confirm="เปลี่ยนสิทธิ์ผู้ดูแลระบบของ {{ u|uname }}? มีผลทันที">บันทึกสิทธิ์</button>
+  </form>
+  {% elif is_self %}<div class="small text-secondary">เปลี่ยนสิทธิ์ของตัวเองไม่ได้{% if rank == 3 %} ถ้าต้องการส่งต่อ ให้เปิดบัญชีของผู้ดูแลคนถัดไปแล้วเลือกโอนความเป็นเจ้าของ{% endif %}</div>
+  {% else %}<div class="small text-secondary">คุณไม่มีสิทธิ์เปลี่ยนระดับของบัญชีนี้</div>{% endif %}
+  {% if can_transfer %}
+  <details class="mt-3"><summary class="small text-danger">โอนความเป็นเจ้าของระบบให้บัญชีนี้</summary>
+    <form method="post" class="mt-2">{{ m.csrf() }}<input type="hidden" name="action" value="transfer_owner">
+      <p class="small">{{ u|uname }} จะเป็นเจ้าของระบบแทนคุณ ส่วนคุณจะเหลือระดับ "{{ admin_levels[2] }}" และเรียกคืนเองไม่ได้</p>
+      <label class="form-label small" for="tp">รหัสผ่านของคุณ</label>
+      <input class="form-control form-control-sm mb-2" id="tp" type="password" name="password" required autocomplete="current-password">
+      <button class="btn btn-outline-danger btn-sm" data-confirm="โอนความเป็นเจ้าของระบบให้ {{ u|uname }}? เรียกคืนเองไม่ได้">โอนความเป็นเจ้าของ</button>
+    </form></details>
+  {% endif %}
+</div></div>
+{% if manageable %}<div class="card mb-3" id="password"><div class="card-header"><i class="bi bi-key me-1"></i>รหัสผ่าน</div><div class="card-body">
   {% if temp_password %}
   <div class="alert alert-success mb-3">
     <div class="small mb-1">รหัสผ่านชั่วคราวของ <b>{{ u|uname }}</b> (แสดงครั้งเดียว ปิดหน้านี้แล้วดูอีกไม่ได้)</div>
@@ -59,6 +78,7 @@
             data-confirm="ตั้งรหัสผ่านชั่วคราวให้ {{ u|uname }}? รหัสผ่านเดิมจะใช้ไม่ได้ทันที"><i class="bi bi-arrow-repeat me-1"></i>ตั้งรหัสผ่านชั่วคราว</button>
   </form>
 </div></div>
+{% elif is_self %}<div class="card mb-3" id="password"><div class="card-body"><a href="{{ url_for('auth.change_password') }}"><i class="bi bi-key me-1"></i>เปลี่ยนรหัสผ่านของฉัน</a></div></div>{% endif %}
 <div class="card"><div class="card-header">ประวัติตำแหน่ง</div><ul class="list-group list-group-flush">
   {% for h in holds|sort(attribute='academic_year', reverse=True) %}<li class="list-group-item d-flex justify-content-between"><span>{{ positions.get(h.position_id, {}).get('name') }} · {{ h.academic_year }}</span>{{ m.badge(h.status) }}</li>
   {% else %}<li class="list-group-item small text-secondary">-</li>{% endfor %}</ul>

@@ -102,6 +102,7 @@
       {% if can('admin.manage') %}
       {{ sub('ผู้ใช้และสิทธิ์') }}
       {{ item('admin.users', 'person-gear', 'บัญชีผู้ใช้', also=('admin.user_edit',)) }}
+      {{ item('admin.admins', 'person-gear', 'จัดการผู้ดูแลระบบ') }}
       {{ item('admin.permissions', 'shield-lock', 'สิทธิ์การใช้งาน') }}
       {{ sub('ข้อมูลพื้นฐาน') }}
       {{ item('admin.positions', 'diagram-3', 'กองและตำแหน่ง') }}

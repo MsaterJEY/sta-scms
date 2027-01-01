@@ -67,6 +67,7 @@ def main():
                 repo().add("users", {
                     "email": email, "student_code": None, "first_name": "ผู้ดูแล", "last_name": "ระบบ",
                     "account_type": "EXTERNAL", "status": "ACTIVE", "system_roles": ["SYS_ADMIN"],
+                    "admin_level": 1 if repo().where("users", admin_level=3) else 3,  # คนแรก = เจ้าของระบบ
                     "password_hash": generate_password_hash(args.admin_password), "failed_logins": 0,
                     "created_at": now_iso(),
                 })

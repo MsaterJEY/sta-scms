@@ -3,6 +3,7 @@
 {% block title %}บัญชีผู้ใช้{% endblock %}
 {% block content %}
 {% call m.page_header('บัญชีผู้ใช้', 'ทั้งหมด ' ~ users|length ~ ' บัญชี') %}{{ m.export_buttons('users', args.to_dict()) }}{% endcall %}
+{% if not has_owner %}<div class="alert alert-warning small"><i class="bi bi-shield-exclamation me-1"></i>ยังไม่ได้ตั้งเจ้าของระบบ ตอนนี้จึงยังมอบหรือถอนสิทธิ์ผู้ดูแลไม่ได้ ตั้งครั้งแรกด้วยสคริปต์ <code>scripts/set_owner.py</code></div>{% endif %}
 {% if pw_requests %}
 <div class="card mb-3 border-warning"><div class="card-header"><i class="bi bi-key me-1"></i>คำขอลืมรหัสผ่านที่รอดำเนินการ ({{ pw_requests|length }})</div>
   <ul class="list-group list-group-flush">{% for r in pw_requests %}{% set pu = pw_users.get(r.user_id) %}{% if pu %}
@@ -18,12 +19,13 @@
   <div class="col-6 col-md-3"><select class="form-select" name="program"><option value="">ทุกสาขา</option>
     {% for p in programs.values()|sort(attribute='id') %}<option value="{{ p.id }}" {% if args.get('program') == p.id %}selected{% endif %}>{{ p.id }} {{ p.name_th }}</option>{% endfor %}</select></div>
   <div class="col-6 col-md-2 form-check d-flex align-items-center gap-2 ps-4"><input class="form-check-input" type="checkbox" name="review" value="1" id="rv" {% if args.get('review') %}checked{% endif %}><label for="rv" class="form-check-label small">คิวรอตรวจ</label></div>
+  <div class="col-6 col-md-2 form-check d-flex align-items-center gap-2 ps-4"><input class="form-check-input" type="checkbox" name="admins" value="1" id="ad" {% if args.get('admins') %}checked{% endif %}><label for="ad" class="form-check-label small">เฉพาะผู้ดูแลระบบ</label></div>
   <div class="col-6 col-md-1 d-grid"><button class="btn btn-sta">กรอง</button></div>
 </form>
 <div class="card"><div class="table-responsive"><table class="table table-sm table-hover mb-0">
   <thead><tr><th>รหัสนักศึกษา</th><th>ชื่อ-นามสกุล</th><th>ประเภท</th><th>สาขา</th><th>ชั้นปี</th><th>สถานะ</th><th></th></tr></thead>
   <tbody>{% for u in users %}
-  <tr><td>{{ u.student_code or '-' }}</td><td>{{ u|uname }}{% if 'SYS_ADMIN' in (u.system_roles or []) %} <span class="badge text-bg-dark">ADMIN</span>{% endif %}</td>
+  <tr><td>{{ u.student_code or '-' }}</td><td>{{ u|uname }}{% set rk = admin_rank(u) %}{% if rk %} <span class="badge {{ 'text-bg-success' if rk == 3 else 'text-bg-dark' }}" title="{{ admin_levels[rk] }}">{{ {1: 'ADMIN', 2: 'ADMIN+', 3: 'เจ้าของ'}[rk] }}</span>{% endif %}</td>
     <td class="small">{{ u.account_type }}</td><td class="small">{{ programs.get(u.program_code, {}).get('name_th', u.program_code or '-') }}{% if u.needs_review %} <span class="badge text-bg-warning">ตรวจสาขา</span>{% endif %}{% if u.over_duration %} <span class="badge text-bg-info">เกินหลักสูตร</span>{% endif %}</td>
     <td>{{ u.year_level or '-' }}</td><td>{{ m.badge(u.status) }}</td>
     <td><a class="btn btn-sm btn-outline-secondary" href="{{ url_for('admin.user_edit', uid=u.id) }}">แก้ไข</a></td></tr>

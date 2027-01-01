@@ -63,6 +63,35 @@ ROLE_LABELS = {
     "ADVISOR": "อาจารย์ที่ปรึกษา", "SYS_ADMIN": "ผู้ดูแลระบบ",
 }
 
+# ---------- ระดับผู้ดูแลระบบ ----------
+# เก็บใน users.admin_level คู่กับ system_roles=["SYS_ADMIN"] หลักการ: จัดการได้เฉพาะบัญชีที่ระดับต่ำกว่าตัวเอง
+ADMIN, GRANTOR, OWNER = 1, 2, 3
+ADMIN_LEVELS = {0: "ไม่ใช่ผู้ดูแลระบบ", ADMIN: "ผู้ดูแลระบบ", GRANTOR: "ผู้ดูแลระบบที่มอบสิทธิ์ได้", OWNER: "เจ้าของระบบ"}
+
+
+def admin_rank(user):
+    if not user or "SYS_ADMIN" not in (user.get("system_roles") or []):
+        return 0
+    return int(user.get("admin_level") or ADMIN)
+
+
+def admin_fields(level):
+    """ฟิลด์ที่ต้องบันทึกเมื่อกำหนดระดับผู้ดูแล"""
+    return {"system_roles": ["SYS_ADMIN"] if level else [], "admin_level": level}
+
+
+def can_manage_account(actor, target):
+    """แก้ไข ระงับ หรือตั้งรหัสผ่านให้บัญชีนี้ได้หรือไม่ (ไม่รวมบัญชีตัวเอง)"""
+    return admin_rank(actor) > admin_rank(target)
+
+
+def grantable_levels(actor, target):
+    """ระดับที่ actor ตั้งให้ target ได้ (ว่าง = เปลี่ยนไม่ได้) ตำแหน่งเจ้าของต้องใช้การโอนเท่านั้น"""
+    if admin_rank(actor) < GRANTOR or not can_manage_account(actor, target):
+        return []
+    return list(range(admin_rank(actor)))
+
+
 # หน้าที่ของระบบ (function_code): (ชื่อ, บทบาทที่ได้) — คงที่ ไม่ขึ้นกับชื่อตำแหน่งในผังของแต่ละปี
 FUNCTIONS = {
     "": ("ไม่มีหน้าที่พิเศษในระบบ", []),

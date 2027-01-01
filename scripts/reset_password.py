@@ -45,6 +45,7 @@ def main():
 
     from app import create_app
     from app.db import repo
+    from app.rbac import ADMIN_LEVELS, admin_rank
     from app.services import audit
 
     app = create_app(**({"FIREBASE_CREDENTIALS": ""} if args.local else {}))
@@ -55,7 +56,7 @@ def main():
             if not admins:
                 print("ไม่พบบัญชีผู้ดูแลระบบ (สร้างคนแรกได้ที่หน้า /setup?token=...)")
             for u in admins:
-                print(f"  - {u.get('email') or u.get('student_code')}  ({u.get('first_name', '')} {u.get('last_name', '')}, {u.get('status')})")
+                print(f"  - {u.get('email') or u.get('student_code')}  ({u.get('first_name', '')} {u.get('last_name', '')}, {u.get('status')}) — {ADMIN_LEVELS[admin_rank(u)]}")
             if not args.identifier:
                 return
 

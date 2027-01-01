@@ -1088,6 +1088,72 @@ with app.app_context():
     check('<div class="oc-pos">เลขานุการ</div>' in ohtml and '<div class="oc-pos">เลขานุการนายก</div>' not in ohtml, "short label in the chart box")
     asec.post("/org/manage", data={"action": "delete", "year": _cy(), "member_id": om})
 
+    print("== admin levels: owner / grantor / admin")
+    from app.rbac import admin_rank
+    U = lambda key, val: repo().where("users", **{key: val})[0]
+    own = U("email", "admin@demo.local")
+    ga, na, nb = (U("student_code", c) for c in ("406765003", "406765004", "406765005"))
+    path = lambda x: f"/admin/users/{x['id']}"
+    setlv = lambda c, x, lv: c.post(path(x), data={"action": "admin_level", "level": str(lv)}).status_code
+    lvl = lambda x: admin_rank(repo().get("users", x["id"]))
+    form = lambda x, **k: dict({f: x.get(f) or "" for f in ("first_name", "last_name", "account_type", "status", "student_status",
+                                                          "program_code", "year_level")}, **k)
+    check(lvl(own) == 3, "first admin is the owner")
+    setlv(admin, ga, 2)
+    gc, nc = client_for("406765003"), client_for("406765004")
+    setlv(gc, na, 1)
+    setlv(admin, nb, 1)
+    check((lvl(ga), lvl(na), lvl(nb)) == (2, 1, 1), "owner makes a grantor, grantor makes an admin")
+    check(any("สิทธิ์ผู้ดูแล" in n["title"] for n in repo().where("notifications", user_id=own["id"]))
+          and any("สิทธิ์ผู้ดูแล" in n["title"] for n in repo().where("notifications", user_id=na["id"])), "owner and target notified")
+    for c, who, targets in ((gc, "grantor", (own, ga)), (nc, "admin", (own, ga, na, nb))):
+        for x in targets:
+            before = repo().get("users", x["id"])
+            codes = [setlv(c, x, 0), setlv(c, x, 1), c.post(path(x), data={"action": "temp_password"}).status_code,
+                     c.post(path(x), data={"action": "transfer_owner", "password": PW}).status_code]
+            if x["id"] not in (ga["id"] if who == "grantor" else na["id"],):
+                codes.append(c.post(path(x), data=form(x, status="SUSPENDED")).status_code)
+            check(set(codes) == {403} and repo().get("users", x["id"]) == before, f"{who} cannot touch an equal or higher account (rank {admin_rank(x)})")
+    check(setlv(nc, tu, 1) == 403 and lvl(tu) == 0, "plain admin cannot grant")
+    check(setlv(gc, tu, 2) == 403 and setlv(gc, tu, 3) == 403 and setlv(admin, tu, 3) == 403 and lvl(tu) == 0, "nobody grants their own level or owner")
+    nc.post(path(tu), data=form(repo().get("users", tu["id"]), sys_admin="on", admin_level="3", system_roles="SYS_ADMIN"))
+    check(lvl(tu) == 0, "ordinary edit form cannot grant admin")
+    get_ok(nc, path(own), "admin may view the owner account")
+    check("แก้ไขไม่ได้" in nc.get(path(own)).get_data(as_text=True) and "ตั้งรหัสผ่านชั่วคราว" not in nc.get(path(own)).get_data(as_text=True), "owner account is read-only")
+    op, gp, np = (c.get("/admin/admins?q=4068").get_data(as_text=True) for c in (admin, gc, nc))
+    check("406865010" in op and "ผู้ดูแลระบบที่มอบสิทธิ์ได้</option>" in op and "406865010" in gp and "ผู้ดูแลระบบที่มอบสิทธิ์ได้</option>" not in gp,
+          "admin page: owner may pick ADMIN+, grantor only ADMIN")
+    check("มอบสิทธิ์</button>" not in np and 'name="level"' not in np and "406765003" in np, "admin page is view-only for plain admins")
+    check(stu.get("/admin/admins").status_code == 403 and "/admin/admins" in admin.get("/app/").get_data(as_text=True), "admin page in the menu, closed to others")
+    r = admin.post(path(tu), data={"action": "admin_level", "level": "1", "back": "admins"})
+    check(r.headers["Location"].endswith("/admin/admins") and lvl(tu) == 1, "grant from the admin page")
+    admin.post(path(tu), data={"action": "admin_level", "level": "0", "back": "admins"})
+    check(lvl(tu) == 0 and "ผู้ดูแลระบบ → ไม่ใช่ผู้ดูแลระบบ" in admin.get("/admin/admins").get_data(as_text=True), "revoke from the admin page, shown in history")
+    o2 = repo().get("users", own["id"])
+    admin.post(path(own), data=form(o2, status="SUSPENDED"))
+    check(repo().get("users", own["id"])["status"] == "ACTIVE" and lvl(own) == 3, "cannot suspend or demote yourself")
+    n0 = len(repo().where("notifications", user_id=na["id"]))
+    guest.post("/password/forgot", data={"identifier": "406765005"})
+    check(len(repo().where("notifications", user_id=na["id"])) == n0, "forgot-password alert skips admins who cannot handle it")
+    for r in repo().where("password_requests", status="PENDING"):
+        repo().delete("password_requests", r["id"])
+    alist = admin.get("/admin/users?admins=1").get_data(as_text=True)
+    check("เจ้าของระบบ" in alist and "406765004" in alist and "406865010" not in alist, "admin-only filter")
+    admin.post(path(ga), data={"action": "transfer_owner", "password": "wrong"})
+    check(lvl(own) == 3, "transfer needs the owner's password")
+    check(admin.post(path(tu), data={"action": "transfer_owner", "password": PW}).status_code == 403, "transfer only to an admin")
+    admin.post(path(ga), data={"action": "transfer_owner", "password": PW})
+    check((lvl(own), lvl(ga)) == (2, 3) and setlv(admin, ga, 0) == 403, "ownership transferred, old owner cannot take it back")
+    gc.post(path(own), data={"action": "transfer_owner", "password": PW})
+    for x in (ga, na, nb):
+        setlv(admin, x, 0)
+    check((lvl(own), lvl(ga), lvl(na), lvl(nb)) == (3, 0, 0, 0) and nc.get("/admin/users").status_code == 403, "revoked at once")
+    repo().update("users", own["id"], {"admin_level": None})
+    check("set_owner.py" in admin.get("/admin/users").get_data(as_text=True) and setlv(admin, ga, 1) == 403, "no owner yet: notice, granting closed")
+    r = subprocess.run([sys.executable, os.path.join(os.path.dirname(__file__), "..", "scripts", "set_owner.py"), "--local", "--yes", "admin@demo.local"], env=env)
+    check(r.returncode == 0 and lvl(own) == 3, "set_owner script")
+    get_ok(admin, "/admin/admins", "admin page with full history")
+
     print("== home hero editor (admin + ADMIN_SEC)")
     check("พื้นที่ของนักศึกษา" in app.test_client().get("/").get_data(as_text=True), "home hero shows default text")
     get_ok(asec, "/manage/banners", "ADMIN_SEC opens the home page editor")

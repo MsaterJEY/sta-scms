@@ -3,12 +3,13 @@ import secrets
 
 from flask import Blueprint, abort, current_app, flash, redirect, render_template, request, url_for
 
-from werkzeug.security import generate_password_hash
+from werkzeug.security import check_password_hash, generate_password_hash
 
 from ..db import repo
 from ..exports import dataset
-from ..rbac import (FUNCTIONS, PERMISSIONS, ROLE_LABELS, can, current_user, current_year, holders_of_role, in_year,
-                    login_required, permission_required, roles_for, vacant_fallback_positions)
+from ..rbac import (ADMIN_LEVELS, FUNCTIONS, GRANTOR, OWNER, PERMISSIONS, ROLE_LABELS, admin_fields, admin_rank, can,
+                    can_manage_account, current_user, current_year, grantable_levels, holders_of_role, in_year, login_required,
+                    permission_required, roles_for, vacant_fallback_positions)
 from ..seed import OLD_DIVISIONS, OLD_POSITIONS
 from ..services import audit, display_name, notify, send_email, user_map
 from ..utils import DEFAULT_SETTINGS, form_dt, now_iso, parse_dt, now, settings, sort_thai
@@ -47,6 +48,8 @@ def _filter_users(args):
         users = [u for u in users if u.get("account_type") == args["type"]]
     if args.get("review"):
         users = [u for u in users if u.get("needs_review") or u.get("over_duration")]
+    if args.get("admins"):
+        users = [u for u in users if admin_rank(u)]
     if args.get("program"):
         users = [u for u in users if u.get("program_code") == args["program"]]
     return sort_thai(users, lambda u: u.get("first_name"))
@@ -58,6 +61,7 @@ def users():
     programs = {p["id"]: p for p in repo().all("programs")}
     pending = sorted(repo().where("password_requests", status="PENDING"), key=lambda r: r["created_at"])
     return render_template("admin/users.html", users=_filter_users(request.args), programs=programs, args=request.args,
+                           admin_rank=admin_rank, admin_levels=ADMIN_LEVELS, has_owner=bool(repo().where("users", admin_level=OWNER)),
                            pw_requests=pending, pw_users=user_map(r["user_id"] for r in pending))
 
 
@@ -74,12 +78,96 @@ def ds_users(args):
     return "users", ["รหัสนักศึกษา", "ชื่อ", "นามสกุล", "ประเภท", "สาขา", "รหัสสาขา", "ชั้นปี", "อีเมล", "สถานะ"], rows
 
 
+def _notify_admin_change(target, title, body):
+    """แจ้งเจ้าตัวและเจ้าของระบบ (ยกเว้นคนที่กดเอง)"""
+    ids = {target["id"]} | {o["id"] for o in repo().where("users", admin_level=OWNER)}
+    notify(list(ids - {current_user()["id"]}), title, body)
+
+
+def _set_admin_level(u, me):
+    raw = request.form.get("level", "")
+    level = int(raw) if raw in ("0", "1", "2") else None
+    if level not in grantable_levels(me, u):
+        abort(403)
+    old = admin_rank(u)
+    if level == old:
+        flash("ระดับสิทธิ์เท่าเดิม", "info")
+        return
+    if level and u.get("status") != "ACTIVE":
+        flash("บัญชีนี้ถูกระงับอยู่ ต้องเปิดใช้งานก่อนมอบสิทธิ์", "danger")
+        return
+    repo().update("users", u["id"], admin_fields(level))
+    audit("user.admin_level", "user", u["id"], old={"admin_level": old}, new={"admin_level": level})
+    _notify_admin_change(u, "มีการเปลี่ยนสิทธิ์ผู้ดูแลระบบ",
+                         f"{display_name(u)}: {ADMIN_LEVELS[old]} → {ADMIN_LEVELS[level]} โดย {display_name(me)}")
+    flash(f"เปลี่ยนสิทธิ์ของ {display_name(u)} เป็น \"{ADMIN_LEVELS[level]}\" แล้ว", "success")
+
+
+def _transfer_owner(u, me):
+    """โอนความเป็นเจ้าของระบบ: ผู้โอนเหลือระดับผู้ดูแลที่มอบสิทธิ์ได้"""
+    if admin_rank(me) != OWNER or u["id"] == me["id"] or not admin_rank(u):
+        abort(403)
+    if u.get("status") != "ACTIVE":
+        flash("บัญชีนี้ถูกระงับอยู่ โอนไม่ได้", "danger")
+    elif not check_password_hash(me.get("password_hash", ""), request.form.get("password", "")):
+        flash("รหัสผ่านของคุณไม่ถูกต้อง ยังไม่ได้โอน", "danger")
+    else:
+        repo().update("users", u["id"], admin_fields(OWNER))
+        repo().update("users", me["id"], admin_fields(GRANTOR))
+        audit("user.owner_transfer", "user", u["id"], old={"owner": me["id"]}, new={"owner": u["id"]})
+        _notify_admin_change(u, "คุณได้รับโอนเป็นเจ้าของระบบ", f"โอนโดย {display_name(me)}")
+        flash(f"โอนความเป็นเจ้าของระบบให้ {display_name(u)} แล้ว", "success")
+
+
+@bp.route("/admins")
+@permission_required("admin.manage")
+def admins():
+    """หน้ารวมสิทธิ์ผู้ดูแลระบบ: ใครระดับไหน เพิ่ม เปลี่ยนระดับ ถอน และประวัติ (บันทึกผ่าน user_edit)"""
+    me = current_user()
+    everyone = repo().all("users")
+    by_id = {u["id"]: u for u in everyone}
+    rows = sort_thai([u for u in everyone if admin_rank(u)], lambda u: u.get("first_name"))
+    rows.sort(key=lambda u: -admin_rank(u))
+    q = (request.args.get("q") or "").strip()
+    found = []
+    if q and admin_rank(me) >= GRANTOR:
+        found = [u for u in everyone if not admin_rank(u) and u.get("status") == "ACTIVE"
+                 and (q in (u.get("student_code") or "") or q.lower() in (u.get("email") or "").lower() or q in display_name(u))]
+        found = sort_thai(found, lambda u: u.get("first_name"))
+    history = []
+    for action in ("user.admin_level", "user.owner_transfer", "user.owner_set"):
+        for a in repo().where("audit_logs", action=action):
+            if action == "user.admin_level":
+                text = f"{ADMIN_LEVELS[a['old']['admin_level']]} → {ADMIN_LEVELS[a['new']['admin_level']]}"
+            else:
+                text = "ตั้งเป็นเจ้าของระบบ" if action == "user.owner_set" else "รับโอนเป็นเจ้าของระบบ"
+            history.append({"at": a.get("at") or "", "who": display_name(by_id.get(a.get("entity_id"))), "text": text,
+                            "by": a.get("actor_name") if action != "user.owner_set" else "สคริปต์ในเครื่อง"})
+    history.sort(key=lambda h: h["at"], reverse=True)
+    return render_template("admin/admins.html", rows=rows, q=q, found=found[:20], more=len(found) > 20, history=history[:20],
+                           admin_rank=admin_rank, admin_levels=ADMIN_LEVELS, my_rank=admin_rank(me),
+                           levels_for=lambda u: grantable_levels(me, u), has_owner=any(admin_rank(u) == OWNER for u in rows))
+
+
 @bp.route("/users/<uid>", methods=["GET", "POST"])
 @permission_required("admin.manage")
 def user_edit(uid):
     u = repo().get("users", uid)
     if not u:
         abort(404)
+    me = current_user()
+    is_self = uid == me["id"]
+    manageable = can_manage_account(me, u)
+    if request.method == "POST":
+        action = request.form.get("action")
+        # บัญชีที่ระดับเท่ากันหรือสูงกว่าแก้ไม่ได้ทุกอย่าง รวมการตั้งรหัสผ่าน (ไม่อย่างนั้นยึดบัญชีได้)
+        if not manageable and not (is_self and not action):
+            abort(403)
+        if action in ("admin_level", "transfer_owner"):
+            (_set_admin_level if action == "admin_level" else _transfer_owner)(u, me)
+            if request.form.get("back") == "admins":
+                return redirect(url_for("admin.admins"))
+            return redirect(url_for("admin.user_edit", uid=uid, _anchor="admin-level"))
     temp_password = sent_to = send_failed = None
     pending = sorted(repo().where("password_requests", user_id=uid, status="PENDING"), key=lambda r: r["created_at"])
     req = next((r for r in pending if r["id"] == request.form.get("request_id")), None)
@@ -115,18 +203,13 @@ def user_edit(uid):
         f = request.form
         upd = {
             "first_name": f.get("first_name", "").strip(), "last_name": f.get("last_name", "").strip(),
-            "account_type": f.get("account_type"), "status": f.get("status"),
+            "account_type": f.get("account_type"), "status": u.get("status") if is_self else f.get("status"),
             "student_status": f.get("student_status"), "needs_review": False, "over_duration": False,
         }
         if f.get("program_code") != (u.get("program_code") or "") or str(f.get("year_level") or "") != str(u.get("year_level") or ""):
             upd.update({"program_code": f.get("program_code") or None,
                         "year_level": int(f["year_level"]) if f.get("year_level") else None,
                         "program_source": "MANUAL"})
-        sys_roles = ["SYS_ADMIN"] if f.get("sys_admin") else []
-        if uid == current_user()["id"] and not sys_roles:
-            flash("ไม่สามารถถอนสิทธิ์ผู้ดูแลระบบของตัวเองได้", "warning")
-            sys_roles = ["SYS_ADMIN"]
-        upd["system_roles"] = sys_roles
         old = {k: u.get(k) for k in upd}
         repo().update("users", uid, upd)
         audit("user.admin_update", "user", uid, old=old, new=upd)
@@ -136,6 +219,8 @@ def user_edit(uid):
     holds = repo().where("position_holders", user_id=uid)
     positions = {p["id"]: p for p in repo().all("positions")}
     return render_template("admin/user_edit.html", u=u, programs=programs, holds=holds, positions=positions,
+                           is_self=is_self, manageable=manageable, rank=admin_rank(u), admin_levels=ADMIN_LEVELS,
+                           levels=grantable_levels(me, u), can_transfer=admin_rank(me) == OWNER and not is_self and admin_rank(u) > 0,
                            temp_password=temp_password, sent_to=sent_to, send_failed=send_failed,
                            pw_requests=pending, mail_ready=bool(current_app.config.get("SMTP_HOST")))
 

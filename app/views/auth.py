@@ -8,7 +8,7 @@ from flask import Blueprint, Response, abort, current_app, flash, redirect, rend
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from ..db import repo
-from ..rbac import current_user, login_required, user_holdings
+from ..rbac import OWNER, admin_fields, can_manage_account, current_user, login_required, user_holdings
 from ..seed import run_seed
 from ..services import audit, display_name, notify, send_email
 from ..storage import UploadError, delete_file, load_bytes, mimetype_for, save_bytes, validate_upload
@@ -304,7 +304,7 @@ def forgot_password():
         if u and not repo().where("password_requests", user_id=u["id"], status="PENDING"):
             repo().add("password_requests", {"user_id": u["id"], "status": "PENDING", "created_at": now_iso()})
             audit("user.forgot_password", "user", u["id"], actor_id=None)
-            admins = [a["id"] for a in repo().all("users") if "SYS_ADMIN" in (a.get("system_roles") or [])]
+            admins = [a["id"] for a in repo().all("users") if can_manage_account(a, u)]
             notify(admins, "มีคำขอลืมรหัสผ่าน", f"{display_name(u)} ({u.get('student_code') or u.get('email')})",
                    url_for("admin.user_edit", uid=u["id"]) + "#password")
         # ตอบเหมือนกันทุกกรณี เพื่อไม่บอกว่ามีบัญชีนี้ในระบบหรือไม่
@@ -405,7 +405,7 @@ def setup():
             uid = repo().add("users", {
                 "email": email, "student_code": None, "first_name": request.form.get("first_name", "ผู้ดูแล"),
                 "last_name": request.form.get("last_name", "ระบบ"), "account_type": "EXTERNAL", "status": "ACTIVE",
-                "password_hash": generate_password_hash(request.form["password"]), "system_roles": ["SYS_ADMIN"],
+                "password_hash": generate_password_hash(request.form["password"]), **admin_fields(OWNER),
                 "failed_logins": 0, "created_at": now_iso(),
             })
             audit("setup.create_admin", "user", uid, actor_id=uid)

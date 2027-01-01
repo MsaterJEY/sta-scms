@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% import "macros.html" as m with context %}
+{% block title %}จัดการผู้ดูแลระบบ{% endblock %}
+
+{% macro level_badge(rk) %}<span class="badge {{ 'text-bg-success' if rk == 3 else 'text-bg-dark' }}">{{ {1: 'ADMIN', 2: 'ADMIN+', 3: 'เจ้าของ'}[rk] }}</span>{% endmacro %}
+
+{% block content %}
+{% call m.page_header('จัดการผู้ดูแลระบบ', 'ผู้ดูแลทั้งหมด ' ~ rows|length ~ ' คน') %}{% endcall %}
+{% if not has_owner %}<div class="alert alert-warning small"><i class="bi bi-shield-exclamation me-1"></i>ยังไม่ได้ตั้งเจ้าของระบบ ตอนนี้จึงยังมอบหรือถอนสิทธิ์ไม่ได้ ตั้งครั้งแรกด้วยสคริปต์ <code>scripts/set_owner.py</code></div>
+{% elif my_rank < 2 %}<div class="alert alert-info small"><i class="bi bi-eye me-1"></i>คุณดูรายชื่อได้ แต่ไม่มีสิทธิ์มอบหรือถอนสิทธิ์ผู้ดูแล</div>{% endif %}
+
+<div class="card mb-3"><div class="card-header">ผู้ดูแลปัจจุบัน</div>
+  <ul class="list-group list-group-flush">{% for u in rows %}{% set lv = levels_for(u) %}
+    <li class="list-group-item d-flex justify-content-between align-items-center gap-2 flex-wrap">
+      <div style="min-width:0"><div>{{ u|uname }} {{ level_badge(admin_rank(u)) }}{% if u.id == me.id %} <span class="small text-secondary">(คุณ)</span>{% endif %}{% if u.status != 'ACTIVE' %} {{ m.badge(u.status) }}{% endif %}</div>
+        <div class="small text-secondary text-break">{{ u.student_code or u.email }}</div></div>
+      {% if lv %}
+      <form method="post" action="{{ url_for('admin.user_edit', uid=u.id) }}" class="d-flex gap-2" data-confirm="เปลี่ยนสิทธิ์ผู้ดูแลระบบของ {{ u|uname }}? มีผลทันที">{{ m.csrf() }}
+        <input type="hidden" name="action" value="admin_level"><input type="hidden" name="back" value="admins">
+        <select class="form-select form-select-sm" name="level" aria-label="ระดับของ {{ u|uname }}">{% for l in lv|reverse %}<option value="{{ l }}" {% if l == admin_rank(u) %}selected{% endif %}>{{ admin_levels[l] if l else 'ถอนสิทธิ์' }}</option>{% endfor %}</select>
+        <button class="btn btn-sm btn-sta text-nowrap">บันทึก</button>
+      </form>{% endif %}
+    </li>{% endfor %}</ul></div>
+
+{% if my_rank >= 2 %}
+<div class="card mb-3" id="add"><div class="card-header">เพิ่มผู้ดูแล</div><div class="card-body">
+  <form class="d-flex gap-2" action="{{ url_for('admin.admins') }}#add"><input class="form-control" name="q" value="{{ q }}" placeholder="รหัสนักศึกษา / ชื่อ / อีเมล" aria-label="ค้นหาบัญชี" required><button class="btn btn-outline-secondary text-nowrap">ค้นหา</button></form>
+  {% if q %}<ul class="list-group list-group-flush mt-3">{% for u in found %}
+    <li class="list-group-item px-0 d-flex justify-content-between align-items-center gap-2 flex-wrap">
+      <div>{{ u|uname }}<div class="small text-secondary text-break">{{ u.student_code or u.email }}</div></div>
+      <form method="post" action="{{ url_for('admin.user_edit', uid=u.id) }}" class="d-flex gap-2" data-confirm="มอบสิทธิ์ผู้ดูแลระบบให้ {{ u|uname }}? มีผลทันที">{{ m.csrf() }}
+        <input type="hidden" name="action" value="admin_level"><input type="hidden" name="back" value="admins">
+        <select class="form-select form-select-sm" name="level" aria-label="ระดับที่จะมอบให้ {{ u|uname }}">{% for l in levels_for(u) if l %}<option value="{{ l }}">{{ admin_levels[l] }}</option>{% endfor %}</select>
+        <button class="btn btn-sm btn-sta text-nowrap">มอบสิทธิ์</button>
+      </form></li>
+    {% else %}<li class="list-group-item px-0 small text-secondary">ไม่พบบัญชีที่ใช้งานอยู่และยังไม่เป็นผู้ดูแล</li>{% endfor %}</ul>
+    {% if more %}<div class="small text-secondary mt-2">แสดง 20 คนแรก พิมพ์ให้เจาะจงขึ้นเพื่อหาคนอื่น</div>{% endif %}{% endif %}
+</div></div>
+{% endif %}
+
+<div class="row g-3">
+  <div class="col-lg-6"><div class="card h-100"><div class="card-header">แต่ละระดับทำอะไรได้</div>
+    <div class="table-responsive"><table class="table table-sm mb-0 text-center align-middle">
+      <thead><tr><th class="text-start">สิทธิ์</th><th>{{ level_badge(3) }}</th><th>{{ level_badge(2) }}</th><th>{{ level_badge(1) }}</th></tr></thead><tbody>
+      {% for name, lowest in [('งานผู้ดูแลทั่วไป (บัญชี ปีการศึกษา ตั้งค่า)', 1), ('มอบ/ถอน ADMIN', 2), ('กำหนดว่าใครเป็น ADMIN+', 3), ('โอนความเป็นเจ้าของระบบ', 3)] %}
+      <tr><td class="text-start small">{{ name }}</td>{% for l in [3, 2, 1] %}<td>{% if l >= lowest %}<i class="bi bi-check-lg text-success" aria-label="ได้"></i>{% else %}<span class="text-secondary" aria-label="ไม่ได้">–</span>{% endif %}</td>{% endfor %}</tr>
+      {% endfor %}</tbody></table></div>
+    <div class="card-body small text-secondary">แก้ไข ระงับ และตั้งรหัสผ่านได้เฉพาะบัญชีที่ระดับต่ำกว่าตัวเอง{% if my_rank == 3 %} · โอนความเป็นเจ้าของได้ที่หน้าแก้ไขบัญชีของผู้ดูแลคนนั้น{% endif %}</div></div></div>
+  <div class="col-lg-6"><div class="card h-100"><div class="card-header">ประวัติการเปลี่ยนสิทธิ์</div>
+    <ul class="list-group list-group-flush small">{% for h in history %}
+      <li class="list-group-item"><b>{{ h.who }}</b>: {{ h.text }}<div class="text-secondary">{{ h.at|thaidate }} · โดย {{ h.by }}</div></li>
+      {% else %}<li class="list-group-item text-secondary">ยังไม่มี</li>{% endfor %}</ul></div></div>
+</div>
+{% endblock %}
