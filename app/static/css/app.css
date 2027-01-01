@@ -208,7 +208,7 @@ button.evx-icon-danger:hover { background: #fdecea; color: #c0392b; }
 .evx-sum-note { display: flex; gap: .5rem; background: #fff8e1; border: 1px solid #fde68a; border-radius: .75rem; padding: .6rem .75rem; font-size: .88rem; color: #78530a; margin-top: .75rem; }
 .evx-empty { font-size: .88rem; color: #6b7a90; text-align: center; padding: 1rem .5rem; margin: 0; }
 @media (min-width: 768px) {
-  .evx-grid-pos { grid-template-columns: 1.5fr 1fr 10rem; }
+  .evx-grid-pos { grid-template-columns: 1.5fr 1fr 1fr 8.5rem; align-items: end; }
   .evx-scope { grid-template-columns: 1fr 1fr; }
 }
 @media (min-width: 1180px) {
@@ -290,6 +290,8 @@ a { text-underline-offset: .15em; }
 .badge.text-bg-dark { background: var(--sta-primary) !important; color: #fff !important; }
 .stat { border-left: 1px solid var(--sta-border); border-radius: .85rem; position: relative; }
 .stat .card-body { padding: 1.1rem 1.15rem; }
+.stat .card-body > .small { padding-right: 2.2rem; }
+.card > .card-header.bg-sta { background: linear-gradient(90deg, var(--sta-primary-dark), var(--sta-primary)); color: #fff; }
 .stat .num { font-family: var(--sta-font-head); font-size: 1.9rem; font-weight: 700; color: var(--sta-primary); line-height: 1.2; }
 .stat::after { content: "✦"; position: absolute; top: 1rem; right: 1rem; width: 2rem; height: 2rem; border-radius: .6rem; background: #EAF3EC; color: var(--sta-primary); display: flex; align-items: center; justify-content: center; font-size: .95rem; }
 .alert { border-radius: .85rem; }
@@ -841,3 +843,54 @@ main[aria-busy="true"] .card, main[aria-busy="true"] .accordion { opacity: .55; 
 ::-webkit-scrollbar-thumb:active { background-color: var(--sta-primary); }
 @supports not selector(::-webkit-scrollbar) { * { scrollbar-width: thin; scrollbar-color: #B0C7BB transparent; } } /* Firefox */
 @media (forced-colors: active) { ::-webkit-scrollbar-thumb { background-color: ButtonText; } }
+
+/* ผู้ใช้ที่ออนไลน์ */
+.online-dot { display: inline-block; flex: none; width: .65rem; height: .65rem; border-radius: 50%; background: #c3ccc6; }
+.online-dot.is-on { background: #2fa866; box-shadow: 0 0 0 .2rem rgba(47, 168, 102, .18); }
+
+/* ประกาศรายชื่อทีมงาน */
+.name-list { margin: .35rem 0 0; padding: 0 0 .9rem 1.9rem; }
+.name-list li { padding: .25rem 0; }
+.name-list li.is-me { font-weight: 600; color: var(--sta-primary-dark); }
+.name-list .badge { white-space: normal; text-align: start; }
+@media (min-width: 992px) { .announce-side { position: sticky; top: 6.5rem; } }
+
+/* ---------- การเคลื่อนไหว (ปิดทั้งหมดเมื่อผู้ใช้ตั้งเครื่องให้ลดการเคลื่อนไหว) ---------- */
+.nav-progress { position: fixed; inset: 0 0 auto; height: 3px; z-index: 2000; background: var(--sta-accent); transform: scaleX(0); transform-origin: left; opacity: 0; pointer-events: none; }
+.nav-progress.on { opacity: 1; transform: scaleX(.3); }
+.btn.is-sending { pointer-events: none; opacity: .75; }
+.btn.is-sending::after { content: ""; display: inline-block; width: .9em; height: .9em; margin-left: .5em; vertical-align: -.1em; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; }
+.btn.is-sending:has(> i:only-child)::after { margin-left: .3em; }
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition { navigation: auto; }
+  ::view-transition-old(root), ::view-transition-new(root) { animation-duration: .18s; }
+  .topbar { view-transition-name: topbar; }
+  ::view-transition-group(topbar) { z-index: 1; }
+  @media (min-width: 992px) { .side { view-transition-name: side; } }
+
+  .nav-progress { transition: transform 6s cubic-bezier(.1, .7, .2, 1), opacity .2s; }
+  .nav-progress.on { transform: scaleX(.92); }
+  .btn.is-sending::after { animation: spin .7s linear infinite; }
+  .btn { transition: color .15s, background-color .15s, border-color .15s, box-shadow .15s, transform .1s; }
+  .btn:active { transform: scale(.97); }
+  a.card.stat { transition: transform .15s, box-shadow .15s; }
+  a.card.stat:hover { transform: translateY(-3px); box-shadow: 0 8px 22px rgba(0, 0, 0, .1); }
+  .is-ringing { display: inline-block; transform-origin: top center; animation: ring .8s ease-in-out 2; }
+  .online-dot.is-on { animation: pulse-dot 2s ease-out infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes ring { 0%, 100% { transform: none; } 20%, 60% { transform: rotate(14deg); } 40%, 80% { transform: rotate(-12deg); } }
+  @keyframes pulse-dot { from { box-shadow: 0 0 0 0 rgba(47, 168, 102, .45); } 70%, to { box-shadow: 0 0 0 .45rem rgba(47, 168, 102, 0); } }
+
+  /* หมวดเมนูและกล่องพับ: กางแบบลื่น (เบราว์เซอร์ที่ไม่รองรับกางทันที) */
+  @supports (interpolate-size: allow-keywords) {
+    .side-sec, main details { interpolate-size: allow-keywords; }
+    .side-sec::details-content, main details::details-content { block-size: 0; overflow: clip; transition: block-size .22s ease, content-visibility .22s allow-discrete; }
+    .side-sec[open]::details-content, main details[open]::details-content { block-size: auto; }
+  }
+  /* หน้าเว็บไซต์: การ์ดค่อย ๆ ปรากฏเมื่อเลื่อนถึง */
+  @supports ((animation-timeline: view()) and (animation-range: entry)) {
+    main.container-xl > section:not(.panel-float), .team-card { animation: rise auto linear backwards; animation-timeline: view(); animation-range: entry 0% entry 9rem; }
+    @keyframes rise { from { opacity: .25; translate: 0 1.5rem; } }
+  }
+}
+@media print { .nav-progress { display: none; } }

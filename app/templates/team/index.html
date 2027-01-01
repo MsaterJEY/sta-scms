@@ -14,7 +14,7 @@
     <a class="card team-card h-100 text-decoration-none text-body" href="{{ url_for('team.detail', eid=ev.id) }}">
       <div class="team-thumb">
         {% if ev.cover_path %}<img src="{{ team_cover_url(ev) }}" alt="" loading="lazy">{% else %}<i class="bi bi-calendar-event"></i>{% endif %}
-        <span class="badge text-bg-light team-badge-l"><i class="bi bi-circle-fill text-success small"></i> เปิดรับสมัคร</span>
+        <span class="badge text-bg-light team-badge-l"><i class="bi bi-circle-fill text-success small"></i> {{ team_round_name(team_round(ev)) if team_round(ev) > 1 else 'เปิดรับสมัคร' }}</span>
         {% if ev.is_pinned %}<span class="badge text-bg-warning team-badge-r"><i class="bi bi-pin-angle-fill"></i> ปักหมุด</span>
         {% elif ev.is_latest %}<span class="badge text-bg-info team-badge-r">ล่าสุด</span>{% endif %}
       </div>
@@ -38,4 +38,10 @@
   </div>
   {% else %}<div class="col-12">{{ m.empty('ยังไม่มีกิจกรรมที่เปิดรับสมัคร') }}</div>{% endfor %}
 </div>
+{% if announced %}
+<h2 class="section-title mt-4 mb-3">ประกาศรายชื่อล่าสุด</h2>
+<div class="card"><div class="list-group list-group-flush">{% for ev in announced %}
+  <a class="list-group-item list-group-item-action d-flex justify-content-between align-items-center gap-2" href="{{ url_for('team.detail', eid=ev.id) }}#names">
+    <span><i class="bi bi-megaphone me-2 text-sta"></i>{{ ev.title }}</span><span class="small text-secondary text-nowrap">{{ ev.announced_at|thaiday }}</span></a>{% endfor %}</div></div>
+{% endif %}
 {% endblock %}

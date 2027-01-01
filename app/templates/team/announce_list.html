@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% import "macros.html" as m with context %}
+{% block title %}ประกาศรายชื่อทีมงาน{% endblock %}
+{% macro row(ev) %}
+<li class="list-group-item d-flex flex-wrap justify-content-between align-items-center gap-2">
+  <div style="min-width:0"><div class="fw-semibold">{{ ev.title }}{% if team_round(ev) > 1 %} <span class="badge text-bg-info">{{ team_round_name(team_round(ev)) }}</span>{% endif %}</div>
+    <div class="small text-secondary">{{ ev.dates }}{% if ev.announced_at %} · ประกาศล่าสุด {{ ev.announced_at|thaidate }} โดย {{ ev.announced_by_name }}{% endif %}</div>
+    <div class="small">{% if ev.ready %}<span class="text-success fw-semibold">รอประกาศ {{ ev.ready }} คน</span>{% endif %}{% if ev.pending %} <span class="text-warning-emphasis">รอพิจารณา {{ ev.pending }} คน</span>{% endif %}{% if ev.listed %} ประกาศแล้ว {{ ev.listed }} คน{% endif %}{% if not (ev.ready or ev.pending or ev.listed) %}<span class="text-secondary">ยังไม่มีผู้ผ่านการคัดเลือก</span>{% endif %}{% if ev.declined %} · สละสิทธิ์ {{ ev.declined }} คน{% endif %}</div></div>
+  <a class="btn btn-sm {{ 'btn-sta' if ev.ready and not ev.pending else 'btn-outline-secondary' }}" href="{{ url_for('team.announce', eid=ev.id) }}">{{ 'ตรวจและประกาศ' if ev.ready and not ev.pending else 'ดูรายละเอียด' }}</a>
+</li>{% endmacro %}
+{% block content %}
+{% call m.page_header('ประกาศรายชื่อทีมงาน', 'กิจกรรมที่ปิดรับสมัครแล้ว') %}{% endcall %}
+<h2 class="section-title mb-2">รอประกาศ</h2>
+<div class="card mb-4"><ul class="list-group list-group-flush">{% for ev in waiting %}{{ row(ev) }}{% else %}<li class="list-group-item">{{ m.empty('ไม่มีกิจกรรมที่รอประกาศ') }}</li>{% endfor %}</ul></div>
+{% if done %}<h2 class="section-title mb-2">ประกาศแล้ว</h2>
+<div class="card"><ul class="list-group list-group-flush">{% for ev in done %}{{ row(ev) }}{% endfor %}</ul></div>{% endif %}
+{% endblock %}

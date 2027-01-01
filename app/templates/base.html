@@ -15,7 +15,7 @@
   <script>(function(){try{var d=document.documentElement,f=localStorage.getItem('sta-fs'),l=localStorage.getItem('sta-lang');if(f==='s'||f==='l')d.dataset.fs=f;if(l==='en')d.lang=l;}catch(e){}})();</script>
   {% block head %}{% endblock %}
 </head>
-<body>
+<body {% if me %}data-online{% endif %}>
 {% macro user_menu() %}
 <li class="nav-item dropdown">
   <a class="nav-link dropdown-toggle" href="#" data-bs-toggle="dropdown"><span class="avatar">{% if my_photo %}<img src="{{ my_photo }}" alt="">{% else %}{{ (me.first_name or me.email or '?')[:1]|upper }}{% endif %}</span><span class="user-name">{{ me.first_name or me.email }}</span></a>
@@ -55,7 +55,7 @@
       <li class="nav-item d-none d-lg-block"><span class="nav-sep"></span></li>
       <li class="nav-item">
         <a class="nav-link position-relative" href="{{ url_for('dashboard.notifications') }}" aria-label="แจ้งเตือน">
-          <i class="bi bi-bell"></i>{% if unread_count %}<span class="badge rounded-pill bg-danger ms-1">{{ unread_count }}</span>{% endif %}
+          <i class="bi bi-bell"></i><span class="badge rounded-pill bg-danger ms-1" data-unread {% if not unread_count %}hidden{% endif %}>{{ unread_count }}</span>
         </a>
       </li>
       {{ user_menu() }}

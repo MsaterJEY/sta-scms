@@ -612,6 +612,53 @@ with app.app_context():
     get_ok(stu, "/app/notifications")
     check(len(repo().all("audit_logs")) > 20, "audit logs written")
 
+    print("== rights by board position")
+    page = get_ok(admin, "/admin/position-rights/").get_data(as_text=True)
+    check("เหรัญญิก" in page and "ไม่มีสิทธิ์เพิ่ม" in page and "จัดการอุปกรณ์ อนุมัติ" in page, "table lists rights of each board position")
+    check(client_for("406765009").get("/admin/position-rights/").status_code == 403, "rights page needs admin.holders")
+    tre = repo().where("users", student_code="406865010")[0]
+    old9 = repo().where("position_holders", position_id="EQUIP_HEAD", status="ACTIVE", academic_year=2569)
+    om = [repo().add("org_members", {"academic_year": 2569, "position_id": "TREASURER", "first_name": "ผัง", "last_name": "เหรัญญิก", "student_code": "406865010"}),
+          repo().add("org_members", {"academic_year": 2569, "position_id": "EQUIP_HEAD", "first_name": "ผัง", "last_name": "อุปกรณ์", "student_code": "406865010"}),
+          repo().add("org_members", {"academic_year": 2569, "position_id": "PRES", "first_name": "ไม่มี", "last_name": "บัญชี", "student_code": "406799999"})]
+    page = admin.get("/admin/position-rights/").get_data(as_text=True)
+    check(f"TREASURER:{tre['id']}" in page and old9[0]["id"] in page and "ยังไม่มีบัญชีในระบบ" in page, "differences between org chart and holders are shown")
+    check(not repo().where("position_holders", position_id="TREASURER", status="ACTIVE"), "nothing changes before confirming")
+    admin.post("/admin/position-rights/", data={"year": 2569, "add": [f"TREASURER:{tre['id']}", f"EQUIP_HEAD:{tre['id']}", f"PRES_SEC:{tre['id']}"]})
+    check(len(repo().where("position_holders", position_id="TREASURER", user_id=tre["id"], status="ACTIVE")) == 1, "confirmed person gets the position")
+    check(not repo().where("position_holders", position_id="EQUIP_HEAD", user_id=tre["id"]) and not repo().where("position_holders", position_id="PRES_SEC", user_id=tre["id"]),
+          "occupied single position and rows not in the chart are refused")
+    admin.post("/admin/position-rights/", data={"year": 2569, "end": [old9[0]["id"]], "add": [f"EQUIP_HEAD:{tre['id']}"]})
+    from app.rbac import can as can_
+    check(can_("eqp.manage", tre) and not can_("eqp.manage", repo().get("users", old9[0]["user_id"])), "rights move with the position")
+    check(not (repo().get("users", tre["id"]).get("system_roles")), "position never gives admin rights")
+    for x in repo().where("position_holders", user_id=tre["id"], source="ORG"):
+        repo().delete("position_holders", x["id"])
+    repo().update("position_holders", old9[0]["id"], {"status": "ACTIVE", "end_date": None})
+    for x in om:
+        repo().delete("org_members", x)
+
+    print("== online users")
+    onl = client_for("406765009")
+    onl_id = repo().where("users", student_code="406765009")[0]["id"]
+    onl.get("/app/")
+    check(repo().get("presence", onl_id) and set(repo().get("presence", onl_id)) == {"id", "last_seen"}, "opening a page stores last-seen time only")
+    page = get_ok(admin, "/admin/online").get_data(as_text=True)
+    me9 = repo().get("users", onl_id)
+    check(me9["first_name"] in page and "บอร์ด" in page, "admin sees who is online with permission level")
+    check(onl.get("/admin/online").status_code == 403 and app.test_client().get("/admin/online").status_code == 302, "online page is admin only")
+    check(me9["first_name"] not in admin.get("/admin/online?level=EXTERNAL").get_data(as_text=True), "online page filters by level")
+    repo().set("presence", onl_id, {"last_seen": (now() - timedelta(minutes=30)).isoformat()})
+    check("30 นาทีที่แล้ว" in admin.get("/admin/online").get_data(as_text=True)
+          and me9["first_name"] not in admin.get("/admin/online?show=now").get_data(as_text=True), "idle user is listed as recently used, not online")
+    r = onl.post("/api/ping")
+    check(r.status_code == 200 and "unread" in r.get_json() and app.test_client().post("/api/ping").status_code == 401, "ping needs login")
+    check(me9["first_name"] in admin.get("/admin/online?show=now").get_data(as_text=True), "ping marks user online again")
+    repo().set("presence", onl_id, {"last_seen": (now() - timedelta(hours=30)).isoformat()})
+    check(me9["first_name"] not in admin.get("/admin/online").get_data(as_text=True), "older than 24 hours is not listed")
+    onl.post("/api/ping"); onl.post("/logout")
+    check(not repo().get("presence", onl_id), "logout removes the user from online list")
+
     print("== team recruitment (TEAM)")
     ph = client_for("406765006")
     guest = app.test_client()  # pub ล็อกอินค้างจากขั้นลงทะเบียนแล้ว
@@ -692,6 +739,8 @@ with app.app_context():
     check(not repo().get("activity_staff", tsid), "rejecting removes activity staff")
     ph.post(f"/team/application/{tapps[0]['id']}/status", data={"action": "APPROVED"})
     check(repo().get("activity_staff", tsid), "re-approving restores activity staff")
+    check(f"/activities/{lact}" not in ph.get("/team/my").get_data(as_text=True), "activity link hidden until the list is announced")
+    repo().update("team_applications", tapps[0]["id"], {"result_hidden": False, "announced_round": 1})
     check(f"/activities/{lact}" in ph.get("/team/my").get_data(as_text=True), "my applications link to activity")
     ph.post(f"/team/manage/{tid}/applicants/add", data={"full_name": "คนนอก ทดสอบ", "position_id": tp["id"]})
     check(len(repo().where("team_applications", event_id=tid)) == 2, "admin adds outsider past quota")
@@ -706,6 +755,106 @@ with app.app_context():
     ph.post(f"/team/manage/{tid}/status", data={"action": "delete"})
     check(not repo().get("team_events", tid) and not repo().where("team_applications", event_id=tid), "delete event with its data")
     check(not repo().get("activity_staff", tsid), "deleting event removes linked staff")
+
+    print("== team announcement, decline, extra round")
+    psec = client_for("406765002")
+    prs = client_for("406765008")
+    ph.post("/team/manage/new", data={"title": "งานประกาศผล", "start_date": "2027-03-01"})
+    aev = repo().where("team_events", title="งานประกาศผล")[0]["id"]
+    ph.post(f"/team/manage/{aev}/positions", data={"name": "ฝ่ายต้อนรับ", "division_id": "ACTIVITY", "unit_name": "ฝ่ายวัฒนธรรม", "quota": "2", "applicant_type": "ALL", "gender": "ANY"})
+    ap = repo().where("team_positions", event_id=aev)[0]
+    check(ap["unit_name"] == "วัฒนธรรม", "unit name saved without the word ฝ่าย")
+    ph.post(f"/team/manage/{aev}/status", data={"action": "OPEN"})
+    for c in (eqh, acv):
+        c.post(f"/team/position/{ap['id']}/apply", data={"volunteer": "no"})
+    by = {a["student_code"]: a["id"] for a in repo().where("team_applications", event_id=aev)}
+    a5, a9 = by["406765005"], by["406765009"]
+    u5 = repo().where("users", student_code="406765005")[0]["id"]
+    n5 = lambda: [n for n in repo().where("notifications", user_id=u5) if "ผลการสมัครทีมงาน งานประกาศผล" in n["title"]]
+    ph.post(f"/team/application/{a5}/status", data={"action": "APPROVED"})
+    check(not n5() and "รอประกาศผล" in eqh.get("/team/my").get_data(as_text=True) and "ผ่านการคัดเลือก" not in eqh.get("/team/my").get_data(as_text=True),
+          "result stays hidden from the applicant until announced")
+    asec.post(f"/team/manage/{aev}/announce", data={"count": "1"})
+    check(not repo().get("team_applications", a5).get("announced_round"), "cannot announce while applications are open")
+    ph.post(f"/team/manage/{aev}/status", data={"action": "CLOSED"})
+    asec.post(f"/team/manage/{aev}/deadline", data={"until": dt(3)})
+    asec.post(f"/team/manage/{aev}/announce", data={"count": "1"})
+    check(not repo().get("team_applications", a5).get("announced_round"), "cannot announce while someone is still pending")
+    check(not [n for n in repo().all("notifications") if "พร้อมประกาศ: งานประกาศผล" in n["title"]], "announcers not told before all are decided")
+    ph.post(f"/team/application/{a9}/status", data={"action": "APPROVED"})
+    told = {n["user_id"] for n in repo().all("notifications") if "พร้อมประกาศ: งานประกาศผล" in n["title"]}
+    sec_ids = {repo().where("users", student_code=c)[0]["id"] for c in ("406765002", "406765004")}
+    check(sec_ids <= told, "announcers are told when the list is ready")
+    repo().update("team_events", aev, {"deadlines": {}})
+    psec.post(f"/team/manage/{aev}/announce", data={"count": "2"})
+    check(not repo().get("team_applications", a5).get("announced_round"), "needs a decline deadline first")
+    check(psec.post(f"/team/manage/{aev}/deadline", data={"until": dt(3)}).status_code == 403
+          and ph.post(f"/team/manage/{aev}/deadline", data={"until": dt(3)}).status_code == 403, "only ADMIN_SEC sets the deadline")
+    asec.post(f"/team/manage/{aev}/deadline", data={"until": dt(-1)})
+    check(not repo().get("team_events", aev).get("deadlines"), "deadline must be in the future")
+    asec.post(f"/team/manage/{aev}/deadline", data={"until": dt(3)})
+    check(ph.post(f"/team/manage/{aev}/announce", data={"count": "2"}).status_code == 403
+          and admin.post(f"/team/manage/{aev}/announce", data={"count": "2"}).status_code == 403, "only the three secretaries can announce")
+    for c, who in ((psec, "secretary"), (ph, "organizer"), (asec, "admin secretary")):
+        get_ok(c, f"/team/manage/{aev}/announce", f"announce page as {who}")
+        get_ok(c, "/team/announce", f"announce list as {who}")
+    check(client_for("406111011").get(f"/team/manage/{aev}/announce").status_code == 403, "others cannot open the announce page")
+    psec.post(f"/team/manage/{aev}/announce", data={"count": "1"})
+    check(not repo().get("team_applications", a5).get("announced_round"), "changed list must be reviewed again")
+    psec.post(f"/team/manage/{aev}/announce", data={"count": "2"})
+    check(repo().get("team_applications", a5)["announced_round"] == 1 and len(n5()) == 1 and "ฝ่ายต้อนรับ" in n5()[0]["body"], "one secretary announces; applicants are told with position")
+    page = eqh.get(f"/team/{aev}").get_data(as_text=True)
+    check('id="names"' in page and "ฝ่ายต้อนรับ" in page and "406765009" not in page, "event page lists names without student codes")
+    check("งานประกาศผล" in eqh.get("/team/").get_data(as_text=True), "latest announcements shown on the team page")
+    r = psec.get(f"/team/manage/{aev}/announcement.docx")
+    import zipfile
+    from xml.dom import minidom
+    xml = zipfile.ZipFile(io.BytesIO(r.data)).read("word/document.xml").decode("utf-8")
+    minidom.parseString(xml)
+    check("งานประกาศผล" in xml and "406765005" in xml and "วัฒนธรรม" in xml and "สละสิทธิ์ได้ถึง" in xml, "Word form is filled in")
+    check(eqh.get(f"/team/manage/{aev}/announcement.docx").status_code == 403 and client_for("406111011").get(f"/team/manage/{aev}/announcement.docx").status_code == 403,
+          "Word form is for organizers and announcers")
+    check(acv.post(f"/team/application/{a5}/decline").status_code == 404, "cannot decline for someone else")
+    old = repo().get("team_events", aev)["deadlines"]
+    repo().update("team_events", aev, {"deadlines": {"1": (now() - timedelta(minutes=1)).isoformat()}})
+    eqh.post(f"/team/application/{a5}/decline")
+    check(repo().get("team_applications", a5)["status"] == "APPROVED" and "หมดเวลาสละสิทธิ์" in eqh.get("/team/my").get_data(as_text=True), "cannot decline after the deadline")
+    repo().update("team_events", aev, {"deadlines": old})
+    check("data-decline=" in eqh.get("/team/my").get_data(as_text=True), "decline button shown in time")
+    eqh.post(f"/team/application/{a5}/decline", data={"reason": "ติดสอบ"})
+    check(repo().get("team_applications", a5)["status"] == "DECLINED" and "ติดสอบ" in asec.get(f"/team/manage/{aev}/announce").get_data(as_text=True), "applicant declines with a reason")
+    xml = zipfile.ZipFile(io.BytesIO(psec.get(f"/team/manage/{aev}/announcement.docx").data)).read("word/document.xml").decode("utf-8")
+    check("406765005" not in xml and "406765009" in xml, "declined person is not in the new Word file")
+    ph.post(f"/team/manage/{aev}/status", data={"action": "OPEN"})
+    ev2 = repo().get("team_events", aev)
+    check(ev2["round"] == 2 and ev2["status"] == "OPEN" and "รอบเก็บตก" in eqh.get("/team/").get_data(as_text=True), "reopening after announcing starts the extra round")
+    eqh.post(f"/team/position/{ap['id']}/apply", data={"volunteer": "no"})
+    again = [a for a in repo().where("team_applications", event_id=aev) if a["status"] == "PENDING"]
+    check(len(again) == 1 and again[0]["round"] == 2, "vacant seat can be applied for in the extra round")
+    ph.post(f"/team/application/{again[0]['id']}/status", data={"action": "APPROVED"})
+    ph.post(f"/team/manage/{aev}/status", data={"action": "CLOSED"})
+    asec.post(f"/team/manage/{aev}/announce", data={"count": "1"})
+    check(not repo().get("team_applications", again[0]["id"]).get("announced_round"), "extra round needs its own deadline")
+    asec.post(f"/team/manage/{aev}/deadline", data={"until": dt(5)})
+    asec.post(f"/team/manage/{aev}/announce", data={"count": "1"})
+    check(repo().get("team_applications", again[0]["id"])["announced_round"] == 2 and repo().get("team_applications", a9)["announced_round"] == 1
+          and repo().get("team_events", aev)["deadlines"]["1"] == old["1"], "extra round announced; first round unchanged")
+    ph.post(f"/team/manage/{aev}/status", data={"action": "OPEN"})
+    check(repo().get("team_events", aev)["status"] == "CLOSED", "no extra round when every position is full")
+    ph.post(f"/team/application/{a9}/status", data={"action": "PENDING"})
+    check(not repo().get("team_applications", a9).get("announced_round"), "changing a result after announcing needs a new announcement")
+    from app.rbac import user_roles
+    media = repo().where("users", student_code="406765008")[0]
+    repo().add("position_holders", {"user_id": media["id"], "position_id": "PR_SEC", "position_code": "PR_SEC", "academic_year": 2569, "status": "ACTIVE"})
+    repo().update("positions", "PR_SEC", {"roles": ["BOARD", "DIV_SEC", "PR"]})
+    check("PR_SEC" in user_roles(media) and media["id"] in __import__("app.rbac", fromlist=["x"]).holders_of_role("PR_SEC"), "PR secretary saved before this version can announce too")
+    for h in repo().where("position_holders", position_id="PR_SEC", user_id=media["id"]):
+        if not h.get("created_at"):
+            repo().delete("position_holders", h["id"])
+    repo().update("positions", "PR_SEC", {"roles": ["BOARD", "DIV_SEC", "PR", "PR_SEC"]})
+    for u in [f"/team/manage/{aev}/applicants", "/team/manage", f"/team/manage/{aev}/edit?step=2", f"/team/manage/{aev}/print"]:
+        get_ok(ph, u)
+    ph.post(f"/team/manage/{aev}/status", data={"action": "delete"})
 
     print("== SRS v3: org chart, fallback, advisor, feature flag")
     from app.rbac import holders_of_role

@@ -3,6 +3,7 @@
 {% block title %}ผู้สมัครทีมงาน{% endblock %}
 {% block content %}
 {% call m.page_header('สรุปผู้สมัคร / จัดการผู้สมัคร') %}
+<a class="btn btn-sm btn-sta" href="{{ url_for('team.announce', eid=ev.id) }}"><i class="bi bi-megaphone"></i> ประกาศรายชื่อ</a>
 <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('team.form', eid=ev.id) }}"><i class="bi bi-pencil"></i> แก้ไขกิจกรรม</a>
 <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('team.manage') }}">กลับ</a>
 {% endcall %}
@@ -10,14 +11,14 @@
 <div class="card mb-3"><div class="card-body d-flex flex-wrap gap-3 align-items-center">
   <div class="team-thumb team-thumb-sm">{% if ev.cover_path %}<img src="{{ team_cover_url(ev) }}" alt="">{% else %}<i class="bi bi-calendar-event"></i>{% endif %}</div>
   <div class="flex-grow-1">
-    <div class="fw-bold">{{ ev.title }} {% set st = TEAM_EVENT_STATUS.get(ev.status, (ev.status, 'secondary')) %}<span class="badge text-bg-{{ st[1] }}">{{ st[0] }}</span></div>
+    <div class="fw-bold">{{ ev.title }} {% set st = TEAM_EVENT_STATUS.get(ev.status, (ev.status, 'secondary')) %}<span class="badge text-bg-{{ st[1] }}">{{ st[0] }}</span>{% if team_round(ev) > 1 %} <span class="badge text-bg-info">{{ team_round_name(team_round(ev)) }}</span>{% endif %}</div>
     <div class="small text-secondary"><i class="bi bi-calendar3 me-1"></i>{{ dates }}{% if ev.location %}<i class="bi bi-geo-alt ms-2 me-1"></i>{{ ev.location }}{% endif %}</div>
   </div>
 </div></div>
 
 <div class="row g-3 mb-3">
-  {% for label, num in [('ผู้สมัครทั้งหมด', total), ('ผ่านการคัดเลือก', stats.APPROVED), ('รอพิจารณา', stats.PENDING), ('ไม่ผ่าน', stats.REJECTED)] %}
-  <div class="col-6 col-md-3"><div class="card stat"><div class="card-body"><div class="small text-secondary">{{ label }}</div><div class="num">{{ num }}</div></div></div></div>
+  {% for label, num in [('ผู้สมัครทั้งหมด', total), ('ผ่านการคัดเลือก', stats.APPROVED), ('รอพิจารณา', stats.PENDING), ('ไม่ผ่าน', stats.REJECTED)] + ([('สละสิทธิ์', stats.DECLINED)] if stats.DECLINED else []) %}
+  <div class="col-6 col-md"><div class="card stat"><div class="card-body"><div class="small text-secondary">{{ label }}</div><div class="num">{{ num }}</div></div></div></div>
   {% endfor %}
 </div>
 
@@ -39,7 +40,7 @@
 <form data-live class="row g-2 mb-2">
   <div class="col-12 col-md-3"><input class="form-control" name="q" value="{{ filters.q }}" placeholder="ค้นหาชื่อ / รหัสนักศึกษา..." aria-label="ค้นหา"></div>
   <div class="col-6 col-md-2"><select class="form-select" name="status" aria-label="สถานะ"><option value="">สถานะทั้งหมด</option>
-    <option value="active" {% if filters.status == 'active' %}selected{% endif %}>ทุกสถานะ ยกเว้นไม่ผ่าน</option>
+    <option value="active" {% if filters.status == 'active' %}selected{% endif %}>ทุกสถานะ ยกเว้นไม่ผ่านและสละสิทธิ์</option>
     {% for k, v in TEAM_APP_STATUS.items() %}<option value="{{ k }}" {% if filters.status == k %}selected{% endif %}>{{ v[0] }}</option>{% endfor %}</select></div>
   <div class="col-6 col-md-2"><select class="form-select" name="div" aria-label="กอง"><option value="">ทุกกอง</option>
     {% for d in div_options %}<option value="{{ d }}" {% if filters.div == d %}selected{% endif %}>{{ d }}</option>{% endfor %}</select></div>
@@ -51,7 +52,7 @@
 </form>
 
 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
-  <div class="fw-semibold">ผู้สมัครตามตัวกรอง ({{ rows|length }} คน)</div>
+  <div><div class="fw-semibold">ผู้สมัครตามตัวกรอง ({{ rows|length }} คน)</div><div class="small text-secondary">ผู้สมัครจะรู้ผลเมื่อกดประกาศรายชื่อ</div></div>
   <div class="d-flex flex-wrap gap-2">
     <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#addModal" {% if not positions %}disabled{% endif %}><i class="bi bi-person-plus"></i> เพิ่มคนนอก</button>
     <button type="button" class="btn btn-sm btn-outline-secondary" data-copy-url="{{ url_for('team.applicants_text', eid=ev.id, **query) }}"><i class="bi bi-list-ol"></i> คัดลอกรายชื่อ</button>
@@ -71,15 +72,16 @@
       {% if a.no_hours %}<span class="badge text-bg-warning" title="สมาชิกชมรมจิตอาสา ยินยอมแล้ว">ไม่ได้ชั่วโมง</span>{% endif %}</td>
     <td>{{ a.student_code or '-' }}</td><td>{{ a.year_level or '-' }}</td><td class="small">{{ a.home_division }}</td>
     <td>{{ a.position_name }}<div class="small text-secondary">{{ a.division_name }}</div></td>
-    <td><span class="badge text-bg-{{ st[1] }}">{{ st[0] }}</span></td>
-    <td class="small text-secondary">{{ a.submitted_at|thaidate }}</td>
+    <td><span class="badge text-bg-{{ st[1] }}">{{ st[0] }}</span>{% if a.status == 'APPROVED' %}<div class="small text-secondary">{{ 'ประกาศแล้ว' if a.announced_round else 'ยังไม่ประกาศ' }}</div>{% endif %}</td>
+    <td class="small text-secondary">{{ a.submitted_at|thaidate }}{% if a.round and a.round > 1 %}<div>{{ team_round_name(a.round) }}</div>{% endif %}</td>
     <td>
       <form method="post" action="{{ url_for('team.application_status', aid=a.id) }}" class="d-flex gap-1">{{ m.csrf() }}
         {% if a.status == 'PENDING' %}
         <button name="action" value="APPROVED" class="btn btn-sm btn-success" title="ผ่านการคัดเลือก" aria-label="ผ่านการคัดเลือก"><i class="bi bi-check-lg"></i></button>
         <button name="action" value="REJECTED" class="btn btn-sm btn-danger" title="ไม่ผ่าน" aria-label="ไม่ผ่าน"><i class="bi bi-x-lg"></i></button>
-        {% else %}
-        <button name="action" value="PENDING" class="btn btn-sm btn-outline-secondary" title="ยกเลิกผล กลับเป็นรอพิจารณา"><i class="bi bi-arrow-counterclockwise"></i> ยกเลิก</button>
+        {% elif a.status != 'DECLINED' %}
+        {% if a.announced_round and not a.user_id %}<button name="action" value="DECLINED" class="btn btn-sm btn-outline-secondary" data-confirm="บันทึกว่า {{ a.full_name }} สละสิทธิ์? ใช้กับคนนอกที่ไม่มีบัญชี">สละสิทธิ์</button>{% endif %}
+        <button name="action" value="PENDING" class="btn btn-sm btn-outline-secondary" title="ยกเลิกผล กลับเป็นรอพิจารณา" {% if a.announced_round %}data-confirm="ยกเลิกผลของ {{ a.full_name }}? ประกาศรายชื่อไปแล้ว ระบบจะแจ้งผู้สมัครว่าผลเดิมถูกยกเลิก"{% endif %}><i class="bi bi-arrow-counterclockwise"></i> ยกเลิก</button>
         {% endif %}
         {% if can('team.delete') %}
         <button name="action" value="delete" class="btn btn-sm btn-outline-danger" title="ลบประวัติการสมัคร" aria-label="ลบประวัติการสมัคร"

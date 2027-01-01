@@ -3,7 +3,7 @@
 ใช้ Cloud Firestore เมื่อมี FIREBASE_CREDENTIALS
 ถ้าไม่มีจะใช้ไฟล์ JSON ในเครื่องแทน (สำหรับพัฒนา/ทดสอบเท่านั้น)
 
-ใช้เฉพาะ query แบบเท่ากับ (equality) เพื่อไม่ต้องสร้าง composite index
+ใช้เฉพาะ query แบบเท่ากับ (equality) หรือช่วงของฟิลด์เดียว (since) เพื่อไม่ต้องสร้าง composite index
 การเรียงลำดับทำใน Python (ข้อมูลระดับหลักพันรายการ)
 """
 import base64
@@ -93,6 +93,10 @@ class LocalRepo:
     def all(self, col):
         return self.where(col)
 
+    def since(self, col, field, value):
+        """เอกสารที่ค่าในฟิลด์ (เวลาแบบ ISO) ตั้งแต่ value เป็นต้นไป"""
+        return [d for d in self.where(col) if (d.get(field) or "") >= value]
+
 
 class FirestoreRepo:
     def __init__(self, cred_raw):
@@ -155,6 +159,12 @@ class FirestoreRepo:
 
     def all(self, col):
         return [self._doc(s) for s in self.client.collection(col).stream()]
+
+    def since(self, col, field, value):
+        """เอกสารที่ค่าในฟิลด์ (เวลาแบบ ISO) ตั้งแต่ value เป็นต้นไป ใช้ดัชนีฟิลด์เดียวที่ Firestore สร้างให้เอง"""
+        from google.cloud.firestore_v1.base_query import FieldFilter
+
+        return [self._doc(s) for s in self.client.collection(col).where(filter=FieldFilter(field, ">=", value)).stream()]
 
 
 def init_repo(app):

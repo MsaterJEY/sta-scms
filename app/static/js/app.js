@@ -420,6 +420,99 @@
     });
   }
 
+  // ---------- แถบความคืบหน้าระหว่างเปลี่ยนหน้า และปุ่มที่กำลังส่งข้อมูล (กันกดซ้ำ) ----------
+  const bar = document.createElement('div');
+  bar.className = 'nav-progress'; bar.setAttribute('aria-hidden', 'true');
+  document.body.append(bar);
+  let barTimer = null;
+  const sending = new Set();
+  const settle = () => {
+    clearTimeout(barTimer); bar.classList.remove('on');
+    sending.forEach((b) => b.classList.remove('is-sending')); sending.clear();
+  };
+  const leaving = () => {
+    clearTimeout(barTimer);
+    barTimer = setTimeout(() => { bar.classList.add('on'); barTimer = setTimeout(settle, 15000); }, 120);
+  };
+  window.addEventListener('pageshow', settle); // กลับมาด้วยปุ่มย้อนกลับ
+  window.addEventListener('click', (e) => {
+    const a = e.target.closest?.('a[href]');
+    if (!a || e.defaultPrevented || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    if (a.target || a.hasAttribute('download') || a.origin !== location.origin || /^\/export\/|\.(docx|xlsx|csv|pdf)$/.test(a.pathname)) return;
+    if (a.hash && a.pathname === location.pathname && a.search === location.search) return;
+    leaving();
+  });
+  window.addEventListener('submit', (e) => {
+    const f = e.target;
+    if (e.defaultPrevented || f.target || f.method === 'dialog') return;
+    if (sending.size && [...sending].some((b) => b.form === f)) { e.preventDefault(); return; }
+    if (e.submitter?.classList.contains('btn')) { e.submitter.classList.add('is-sending'); sending.add(e.submitter); }
+    leaving();
+  });
+
+  // ตัวเลขสรุปนับขึ้นเมื่อเปิดหน้า
+  if (matchMedia('(prefers-reduced-motion: no-preference)').matches) {
+    document.querySelectorAll('.stat .num').forEach((el) => {
+      const end = Number(el.textContent.trim());
+      if (!Number.isInteger(end) || end < 2 || el.children.length) return;
+      const t0 = performance.now();
+      const step = (t) => {
+        const k = Math.min(1, Math.max(0, (t - t0) / 600));
+        el.textContent = Math.round(end * (1 - (1 - k) ** 3));
+        if (k < 1 && el.isConnected) requestAnimationFrame(step); else el.textContent = end;
+      };
+      requestAnimationFrame(step);
+    });
+  }
+
+  // เมนูด้านข้าง: จำตำแหน่งที่เลื่อนไว้ข้ามหน้า
+  const sideNav = document.getElementById('sideMenu');
+  if (sideNav) {
+    try { sideNav.scrollTop = Number(sessionStorage.getItem('sta-side') || 0); } catch (e) { /* โหมดส่วนตัว */ }
+    const here = sideNav.querySelector('.side-link.active');
+    if (here && sideNav.clientHeight) { // เมนูของหน้านี้อยู่นอกกรอบ (หรือใต้แถบล่าง) ให้เลื่อนมาให้เห็น
+      const foot = sideNav.querySelector('.side-foot')?.offsetHeight || 0;
+      const box = sideNav.getBoundingClientRect(); const r = here.getBoundingClientRect();
+      if (r.top < box.top || r.bottom > box.bottom - foot) sideNav.scrollTop += r.top - box.top - (box.height - foot) / 2;
+    }
+    window.addEventListener('pagehide', () => { try { sessionStorage.setItem('sta-side', sideNav.scrollTop); } catch (e) { /* โหมดส่วนตัว */ } });
+  }
+
+  // ---------- บอกระบบว่ายังใช้งานอยู่ (เฉพาะตอนที่แท็บเปิดให้เห็น) และอัปเดตตัวเลขแจ้งเตือนที่กระดิ่ง ----------
+  if (document.body.hasAttribute('data-online')) {
+    const PING_MS = 180000;
+    let lastPing = Date.now(); let unread = Number(document.querySelector('[data-unread]')?.textContent || 0);
+    const ping = async () => {
+      if (document.hidden || Date.now() - lastPing < PING_MS - 1000) return;
+      lastPing = Date.now();
+      try {
+        const r = await fetch('/api/ping', { method: 'POST', credentials: 'same-origin', headers: { 'X-CSRFToken': csrf } });
+        if (r.status === 401) { clearInterval(timer); return; }
+        const d = await r.json();
+        document.querySelectorAll('[data-unread]').forEach((b) => { b.textContent = d.unread; b.hidden = !d.unread; });
+        if (d.unread > unread) { toast('มีการแจ้งเตือนใหม่'); document.querySelector('.bi-bell')?.classList.add('is-ringing'); }
+        unread = d.unread;
+      } catch (e) { /* เครือข่ายหลุดชั่วคราว รอบหน้าลองใหม่ */ }
+    };
+    const timer = setInterval(ping, PING_MS);
+    document.addEventListener('visibilitychange', ping);
+  }
+
+  // ส่วนของหน้าที่ดึงข้อมูลใหม่เอง: <div id="..." data-refresh="วินาที">
+  const auto = document.querySelector('[data-refresh][id]');
+  if (auto) {
+    const id = auto.id;
+    setInterval(async () => {
+      if (document.hidden) return;
+      try {
+        const r = await fetch(location.href, { credentials: 'same-origin' });
+        if (!r.ok || r.redirected) return;
+        const fresh = new DOMParser().parseFromString(await r.text(), 'text/html').getElementById(id);
+        if (fresh) document.getElementById(id)?.replaceWith(fresh);
+      } catch (e) { /* รอบหน้าลองใหม่ */ }
+    }, Number(auto.dataset.refresh) * 1000);
+  }
+
   window.postJSON =(url, data) => fetch(url, {
     method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf }, body: JSON.stringify(data),
   });

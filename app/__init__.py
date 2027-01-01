@@ -16,7 +16,7 @@ WEBSITE_ENDPOINTS = {"org.index", "auth.login", "auth.register", "auth.setup", "
 OPEN_BLUEPRINTS = {"public", "static"}
 OPEN_ENDPOINTS = WEBSITE_ENDPOINTS | {
     "static", "auth.parse_code", "auth.logout", "org.chart", "org.photo", "announcements.cover", "team.cover",
-    "tickets.detail", "tickets.action", "line.webhook", "cron.daily", "calendar.index",
+    "tickets.detail", "tickets.action", "line.webhook", "cron.daily", "calendar.index", "presence.ping",
 }
 
 
@@ -27,17 +27,18 @@ def create_app(config_object=Config, **overrides):
     csrf.init_app(app)
     init_repo(app)
 
-    from . import exports, rbac, utils
+    from . import exports, presence, rbac, utils
     from .services import display_name
     from .views import (activities, admin, announcements, auth, calendar, cron, dashboard, documents, equipment,
                         public, recruitment, reports, team, tickets)
     from .views import line as line_view
-    from .views import join, org, roster
+    from .views import join, org, rights, roster, team_announce  # noqa: F401 (team_announce เพิ่ม route ให้ team.bp)
 
     for mod in (public, auth, dashboard, admin, recruitment, activities, team, equipment, tickets,
-                announcements, calendar, documents, reports, cron, line_view, org, roster, join):
+                announcements, calendar, documents, reports, cron, line_view, org, roster, join, rights):
         app.register_blueprint(mod.bp)
     app.register_blueprint(roster.members_bp)
+    app.register_blueprint(presence.bp)
     csrf.exempt(line_view.webhook)  # LINE เรียกเข้ามาเอง ตรวจด้วยลายเซ็นแทน CSRF
     app.register_blueprint(exports.bp)
     csrf.exempt(cron.bp)
@@ -61,6 +62,8 @@ def create_app(config_object=Config, **overrides):
             from flask import redirect, url_for
             return redirect(url_for("auth.new_password", next=request.full_path if request.method == "GET" else None))
         return None
+
+    app.before_request(presence.touch)
 
     @app.context_processor
     def inject():

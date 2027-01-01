@@ -12,7 +12,7 @@
     <div class="d-flex flex-wrap justify-content-between gap-2">
       <h1 class="h4 mb-1">{{ ev.title }}</h1>
       <div class="d-flex gap-2 align-items-start">
-        {% set st = TEAM_EVENT_STATUS.get(ev.status, (ev.status, 'secondary')) %}<span class="badge text-bg-{{ st[1] }}">{{ st[0] }}</span>
+        {% set st = TEAM_EVENT_STATUS.get(ev.status, (ev.status, 'secondary')) %}<span class="badge text-bg-{{ st[1] }}">{{ st[0] }}</span>{% if team_round(ev) > 1 %}<span class="badge text-bg-info">{{ team_round_name(team_round(ev)) }}</span>{% endif %}
         {% if manager %}<a class="btn btn-sm btn-outline-secondary" href="{{ url_for('team.form', eid=ev.id) }}"><i class="bi bi-pencil"></i> แก้ไข</a>
         <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('team.applicants', eid=ev.id) }}"><i class="bi bi-people"></i> ผู้สมัคร</a>{% endif %}
       </div>
@@ -29,12 +29,19 @@
   <a class="btn btn-sm btn-sta" href="{{ url_for('auth.login', next=request.path) }}">เข้าสู่ระบบ</a>
 </div>
 {% elif active %}
-{% set st = TEAM_APP_STATUS.get(active.status, (active.status, 'secondary')) %}
+{% set st = team_shown(active) %}
 <div class="alert alert-info">คุณสมัครกิจกรรมนี้แล้ว — สถานะ: <span class="badge text-bg-{{ st[1] }}">{{ st[0] }}</span> <a href="{{ url_for('team.my') }}">ดูใบสมัครของฉัน</a></div>
 {% elif ev.status != 'OPEN' %}
 <div class="alert alert-secondary">กิจกรรมนี้ยังไม่เปิด/ปิดรับสมัครแล้ว</div>
 {% elif not info.type %}
 <div class="alert alert-warning">บัญชีของคุณยังไม่มีตำแหน่งกรรมการ/อนุกรรมการในวาระปัจจุบัน จึงยังสมัครทีมงานไม่ได้</div>
+{% endif %}
+
+{% if announced %}
+<div class="card mb-3" id="names"><div class="card-header"><i class="bi bi-megaphone me-1"></i>ประกาศรายชื่อทีมงาน <span class="small text-secondary">· {{ ev.announced_at|thaidate }}</span></div>
+  {% for key, people in announced %}<div class="px-3 pt-3"><div class="fw-semibold text-sta">{{ key[0] or '-' }}{% if key[1] %} · ฝ่าย{{ key[1] }}{% endif %}</div>
+    <ol class="name-list">{% for a in people %}<li {% if me and a.user_id == me.id %}class="is-me"{% endif %}><span>{{ a.full_name }}</span> <span class="badge team-tag">{{ a.position_name }}</span></li>{% endfor %}</ol></div>{% endfor %}
+</div>
 {% endif %}
 
 {% for division, items in groups.items() %}

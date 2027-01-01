@@ -2,24 +2,32 @@
 {% import "macros.html" as m with context %}
 {% block title %}ใบสมัครทีมงานของฉัน{% endblock %}
 
-{% macro status_badge(code) %}{% set st = TEAM_APP_STATUS.get(code, (code, 'secondary')) %}<span class="badge text-bg-{{ st[1] }}">{{ st[0] }}</span>{% endmacro %}
+{% macro status_badge(a) %}{% set st = team_shown(a) %}<span class="badge text-bg-{{ st[1] }}">{{ st[0] }}</span>{% endmacro %}
 
 {% block content %}
 {% call m.page_header('ใบสมัครทีมงานของฉัน', 'สถานะสมาชิก: ' ~ (TEAM_MEMBERS.get(info.type) or 'ยังไม่มีตำแหน่งในวาระปัจจุบัน') ~ (' · ' ~ div_names.get(info.division_id) if info.division_id else '')) %}
 <a class="btn btn-sm btn-sta" href="{{ url_for('team.index') }}">กิจกรรมที่เปิดรับสมัคร</a>
 {% endcall %}
 
+{% for a in apps if a.can_decline %}
+<div class="alert alert-success d-flex flex-wrap align-items-center justify-content-between gap-3">
+  <div><div class="fw-semibold"><i class="bi bi-trophy me-1"></i>คุณผ่านการคัดเลือก: {{ events.get(a.event_id, {}).get('title') }}</div>
+    <div class="small">ตำแหน่ง {{ positions.get(a.position_id, {}).get('name') or '-' }} · ถ้าไม่สะดวกร่วมงาน สละสิทธิ์ได้ถึง <b>{{ a.until|thaidate }}</b></div></div>
+  <button type="button" class="btn btn-sm btn-outline-danger" data-decline="{{ url_for('team.decline', aid=a.id) }}" data-title="{{ events.get(a.event_id, {}).get('title') }}">สละสิทธิ์</button>
+</div>
+{% endfor %}
+
 {% if apps %}
 {% set a = apps[0] %}{% set p = positions.get(a.position_id, {}) %}
 <h2 class="section-title mb-2">สถานะการลงทะเบียนล่าสุด</h2>
-<div class="card mb-4 border-start border-4 border-{{ TEAM_APP_STATUS.get(a.status, ('', 'secondary'))[1] }}">
+<div class="card mb-4 border-start border-4 border-{{ team_shown(a)[1] }}">
   <div class="card-body d-flex flex-wrap justify-content-between gap-3">
     <div>
       <div class="fw-bold fs-5 text-sta"><i class="bi bi-calendar-event me-1"></i>{{ events.get(a.event_id, {}).get('title') or '-' }}</div>
       <div class="mt-1"><i class="bi bi-diagram-3 me-1 text-sta"></i>{{ div_names.get(p.get('division_id'), '-') }} › {{ p.get('name') or '-' }}</div>
       <div class="small text-secondary mt-1"><i class="bi bi-clock me-1"></i>สมัครเมื่อ {{ a.submitted_at|thaidate }}</div>
     </div>
-    <div class="fs-5">{{ status_badge(a.status) }}</div>
+    <div class="fs-5">{{ status_badge(a) }}</div>
   </div>
 </div>
 
@@ -33,11 +41,34 @@
     <td class="small">{{ div_names.get(p.get('division_id'), '-') }}</td>
     <td>{{ p.get('name') or '-' }}</td>
     <td class="small text-secondary">{{ a.submitted_at|thaidate }}</td>
-    <td>{{ status_badge(a.status) }}{% if a.no_hours %} <span class="badge text-bg-warning" title="สมาชิกชมรมจิตอาสา ยินยอมแล้ว">ไม่ได้ชั่วโมง</span>{% endif %}{% if a.activity_id %}<div><a class="small" href="{{ url_for('activities.detail', aid=a.activity_id) }}">เช็กชื่อ/ชั่วโมงกิจกรรม</a></div>{% endif %}</td>
+    <td>{{ status_badge(a) }}{% if a.until and not a.can_decline %}<div class="small text-secondary">หมดเวลาสละสิทธิ์แล้ว</div>{% endif %}{% if a.no_hours %} <span class="badge text-bg-warning" title="สมาชิกชมรมจิตอาสา ยินยอมแล้ว">ไม่ได้ชั่วโมง</span>{% endif %}{% if a.activity_id %}<div><a class="small" href="{{ url_for('activities.detail', aid=a.activity_id) }}">เช็กชื่อ/ชั่วโมงกิจกรรม</a></div>{% endif %}</td>
   </tr>
   {% endfor %}
   </tbody></table></div></div>
 {% else %}
 {{ m.empty('คุณยังไม่เคยยื่นใบสมัครกิจกรรมใดเลย') }}
 {% endif %}
+
+<dialog class="app-dialog is-danger" id="declineDialog" aria-labelledby="declineTitle">
+  <form method="post">{{ m.csrf() }}
+    <div class="dlg-ico"><i class="bi bi-exclamation-lg"></i></div>
+    <h1 class="dlg-title" id="declineTitle">สละสิทธิ์ <span data-decline-title></span>?</h1>
+    <p class="dlg-text">สละแล้วเรียกคืนเองไม่ได้ ตำแหน่งของคุณจะว่างให้คนอื่นสมัครในรอบเก็บตก</p>
+    <div class="dlg-field"><label class="form-label" for="declineReason">เหตุผล (ไม่บังคับ)</label>
+      <textarea class="form-control" id="declineReason" name="reason" rows="2" maxlength="300"></textarea></div>
+    <div class="dlg-actions"><button type="button" class="btn btn-light btn-pill" data-dialog-close autofocus>ไม่สละ</button>
+      <button class="btn btn-danger btn-pill">สละสิทธิ์</button></div>
+  </form>
+</dialog>
 {% endblock %}
+{% block scripts %}<script>
+document.addEventListener('click', function (e) {
+  var b = e.target.closest('[data-decline]');
+  if (!b) return;
+  var dlg = document.getElementById('declineDialog');
+  dlg.querySelector('form').reset();
+  dlg.querySelector('form').action = b.dataset.decline;
+  dlg.querySelector('[data-decline-title]').textContent = '"' + b.dataset.title + '"';
+  dlg.showModal();
+});
+</script>{% endblock %}

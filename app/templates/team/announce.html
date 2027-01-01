@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% import "macros.html" as m with context %}
+{% block title %}ประกาศรายชื่อทีมงาน{% endblock %}
+{% macro names(groups) %}
+{% for key, people in groups %}
+<div class="px-3 pt-3"><div class="fw-semibold text-sta">{{ key[0] or '-' }}{% if key[1] %} · ฝ่าย{{ key[1] }}{% endif %} <span class="text-secondary small fw-normal">{{ people|length }} คน</span></div>
+  <ol class="name-list">{% for a in people %}<li><span>{{ a.full_name }}</span> <span class="small text-secondary">{{ a.student_code }}</span> <span class="badge team-tag">{{ a.position_name }}</span>{% if a.added_by %} <span class="badge text-bg-info">คนนอก</span>{% endif %}</li>{% endfor %}</ol></div>
+{% endfor %}{% endmacro %}
+{% block content %}
+{% call m.page_header('ประกาศรายชื่อทีมงาน', ev.title ~ ' · ' ~ dates) %}
+{% if manager %}<a class="btn btn-sm btn-outline-secondary" href="{{ url_for('team.applicants', eid=ev.id) }}"><i class="bi bi-people"></i> ผู้สมัคร</a>{% endif %}
+<a class="btn btn-sm btn-outline-secondary" href="{{ url_for('team.announce_list') }}">กลับ</a>
+{% endcall %}
+
+<div class="row g-3">
+  <div class="col-lg-7">
+    {% if n_fresh %}
+    <div class="card mb-3"><div class="card-header d-flex flex-wrap justify-content-between gap-2"><span>รายชื่อที่จะประกาศ{{ team_round_name(team_round(ev)) if team_round(ev) > 1 }} ({{ n_fresh }} คน)</span>
+      <a class="btn btn-sm btn-outline-primary" href="{{ url_for('team.announcement_docx', eid=ev.id, round=team_round(ev)) }}"><i class="bi bi-file-earmark-word"></i> ดูตัวอย่างไฟล์ Word</a></div>
+      {{ names(fresh) }}</div>
+    {% endif %}
+    {% if n_listed %}
+    <div class="card mb-3"><div class="card-header d-flex flex-wrap justify-content-between gap-2"><span>ประกาศแล้ว ({{ n_listed }} คน)</span>
+      <a class="btn btn-sm btn-outline-primary" href="{{ url_for('team.announcement_docx', eid=ev.id) }}"><i class="bi bi-file-earmark-word"></i> ไฟล์ Word ล่าสุด</a></div>
+      {{ names(listed) }}</div>
+    {% endif %}
+    {% if not n_fresh and not n_listed %}<div class="card mb-3">{{ m.empty('ยังไม่มีผู้ผ่านการคัดเลือก') }}</div>{% endif %}
+    {% if declined %}
+    <div class="card mb-3"><div class="card-header">สละสิทธิ์ ({{ declined|length }} คน)</div>
+      <ul class="list-group list-group-flush">{% for a in declined %}<li class="list-group-item small"><b>{{ a.full_name }}</b> · {{ a.position_name }} <span class="text-secondary">· {{ a.declined_at|thaidate }}</span>{% if a.decline_reason %}<div class="text-secondary pre-wrap">เหตุผล: {{ a.decline_reason }}</div>{% endif %}</li>{% endfor %}</ul></div>
+    {% endif %}
+  </div>
+
+  <div class="col-lg-5"><div class="announce-side">
+    <div class="card mb-3"><div class="card-header">1. เวลาสละสิทธิ์</div><div class="card-body">
+      <div class="mb-2">{% if until %}สละสิทธิ์ได้ถึง <b>{{ until|thaidate }}</b>{% if until <= now %} <span class="badge text-bg-secondary">หมดเวลาแล้ว</span>{% endif %}{% else %}<span class="text-secondary">ยังไม่ได้กำหนด</span>{% endif %}</div>
+      {% if can('team.deadline') %}
+      <form method="post" action="{{ url_for('team.deadline', eid=ev.id) }}">{{ m.csrf() }}
+        <label class="form-label small" for="until">{{ 'เปลี่ยนเป็น' if until else 'วันเวลาสุดท้าย' }}</label>
+        <div class="d-grid gap-2"><input class="form-control" type="datetime-local" id="until" name="until" value="{{ until|inputdt }}" min="{{ now|inputdt }}" required><button class="btn btn-outline-success">บันทึกเวลา</button></div>
+      </form>{% if n_listed and until %}<div class="small text-secondary mt-2">เปลี่ยนแล้วระบบแจ้งเวลาใหม่ให้ผู้ที่มีรายชื่อรอบนี้</div>{% endif %}
+      {% else %}<div class="small text-secondary">กำหนดได้เฉพาะเลขาฝ่ายบริหารและสัมพันธ์</div>{% endif %}
+    </div></div>
+
+    <div class="card mb-3"><div class="card-header">2. ประกาศ</div><div class="card-body">
+      {% if block %}<div class="alert alert-{{ 'success' if block.startswith('ประกาศครบ') else 'warning' }} small mb-0">{{ block }}</div>
+      {% elif can('team.announce') %}
+      <form method="post" action="{{ url_for('team.announce_post', eid=ev.id) }}" data-confirm="ประกาศรายชื่อ {{ n_fresh }} คน? ระบบจะแจ้งผลให้ผู้สมัครทุกคนทันที กรุณาตรวจรายชื่อให้ครบก่อน">{{ m.csrf() }}<input type="hidden" name="count" value="{{ n_fresh }}">
+        <p class="small mb-2">แจ้งผู้ผ่าน {{ n_fresh }} คน{% if n_rejected %} และผู้ไม่ผ่าน {{ n_rejected }} คน{% endif %} ทางระบบ{% if config.LINE_CHANNEL_ACCESS_TOKEN %} และ LINE (ถ้าผูกบัญชีไว้){% endif %}</p>
+        <button class="btn btn-sta w-100"><i class="bi bi-megaphone me-1"></i>ยืนยันประกาศรายชื่อ</button></form>
+      {% else %}<div class="small text-secondary">พร้อมประกาศแล้ว ผู้กดประกาศได้: เลขาฝ่ายบริหารและสัมพันธ์ เลขาฝ่ายประชาสัมพันธ์ หรือเลขานุการ (คนใดคนหนึ่ง)</div>{% endif %}
+      {% if ev.announced_at %}<div class="small text-secondary mt-2">ประกาศล่าสุด {{ ev.announced_at|thaidate }} โดย {{ ev.announced_by_name }}</div>{% endif %}
+    </div></div>
+
+    {% if extra_ok %}
+    <div class="card mb-3"><div class="card-header">3. รอบเก็บตก</div><div class="card-body">
+      {% if vacant %}<ul class="small mb-3 ps-3">{% for p in vacant %}<li>{{ p.name }} <span class="text-secondary">({{ p.division_name }})</span> ว่าง {{ p.left }} คน</li>{% endfor %}</ul>
+      {% if manager %}<form method="post" action="{{ url_for('team.event_status', eid=ev.id) }}" data-confirm="เปิดรอบเก็บตก? เปิดรับเฉพาะตำแหน่งที่ยังว่าง รายชื่อที่ประกาศไปแล้วไม่เปลี่ยน">{{ m.csrf() }}
+        <button class="btn btn-outline-success w-100" name="action" value="OPEN"><i class="bi bi-arrow-repeat me-1"></i>เปิดรอบเก็บตก</button></form>
+      {% else %}<div class="small text-secondary">ผู้จัดกิจกรรมเป็นผู้เปิดรอบเก็บตก</div>{% endif %}
+      {% else %}<div class="small text-secondary">ทุกตำแหน่งเต็มแล้ว</div>{% endif %}
+    </div></div>
+    {% endif %}
+  </div></div>
+</div>
+{% endblock %}

@@ -35,6 +35,8 @@ PERMISSIONS = {
     "act.approve": ("อนุมัติผลคัดเลือกทีมงาน (ANY)", ["ADMIN_VP", "ADMIN_SEC"], True),
     "team.manage": ("สร้าง/จัดการกิจกรรมรับสมัครทีมงาน และพิจารณาผู้สมัคร",
                     ["PERSONNEL_HEAD", "DIV_VP", "DIV_SEC", "UNIT_HEAD", "SYS_ADMIN"], False),
+    "team.announce": ("ยืนยันประกาศรายชื่อทีมงานหลังปิดรับสมัคร (คนใดคนหนึ่ง)", ["ADMIN_SEC", "PR_SEC", "PRES_SEC"], True),
+    "team.deadline": ("กำหนดวันเวลาสุดท้ายที่สละสิทธิ์ทีมงานได้", ["ADMIN_SEC"], True),
     "team.delete": ("ลบกิจกรรม/ใบสมัคร และปักหมุดกิจกรรมรับสมัครทีมงาน", ["PERSONNEL_HEAD", "ADMIN_VP", "SYS_ADMIN"], False),
     "eqp.manage": ("จัดการอุปกรณ์ อนุมัติ จ่าย รับคืน ค่าชดใช้ ซ่อม เปิดดูเอกสารผู้ยืม", ["EQUIP_HEAD"], True),
     "eqp.self_approve": ("อนุมัติ/ยืนยันรับคืน เมื่อผู้ขอคือหัวหน้าฝ่ายอุปกรณ์", ["ADMIN_VP"], True),
@@ -61,14 +63,14 @@ ROLE_LABELS = {
     "DIV_VP": "อุปนายกประจำกอง", "DIV_SEC": "เลขาประจำกอง", "ADMIN_VP": "อุปนายกฝ่ายบริหารและสัมพันธ์",
     "ADMIN_SEC": "เลขาฝ่ายบริหารและสัมพันธ์", "EQUIP_HEAD": "หัวหน้าฝ่ายอุปกรณ์และสถานที่",
     "PERSONNEL_HEAD": "หัวหน้าฝ่ายบุคลากร", "PRES": "นายกสโมสร", "PRES_SEC": "เลขานุการนายก",
-    "PR": "ประชาสัมพันธ์ (เผยแพร่ประกาศ)", "PR_DRAFT": "ทีมสื่อ (ร่างประกาศ)", "UNIT_HEAD": "หัวหน้าฝ่ายในกองกิจกรรม",
+    "PR_SEC": "เลขาฝ่ายประชาสัมพันธ์", "PR": "ประชาสัมพันธ์ (เผยแพร่ประกาศ)", "PR_DRAFT": "ทีมสื่อ (ร่างประกาศ)", "UNIT_HEAD": "หัวหน้าฝ่ายในกองกิจกรรม",
     "ADVISOR": "อาจารย์ที่ปรึกษา", "SYS_ADMIN": "ผู้ดูแลระบบ",
 }
 
 # กลุ่มบทบาทในหน้าต่างแก้ไขสิทธิ์
 ROLE_GROUPS = [
     ("ตำแหน่งบริหาร", ["PRES", "PRES_SEC", "ADMIN_VP", "ADMIN_SEC", "PERSONNEL_HEAD", "EQUIP_HEAD"]),
-    ("กองและฝ่าย", ["DIV_VP", "DIV_SEC", "UNIT_HEAD", "PR", "PR_DRAFT"]),
+    ("กองและฝ่าย", ["DIV_VP", "DIV_SEC", "UNIT_HEAD", "PR_SEC", "PR", "PR_DRAFT"]),
     ("กลุ่มที่มีหลายคน", ["BOARD", "COMM", "SUBCOMM", "STUDENT"]),
     ("อื่น ๆ", ["ADVISOR", "SYS_ADMIN"]),
 ]
@@ -114,7 +116,7 @@ FUNCTIONS = {
     "DIV_VP": ("อุปนายกประจำกอง", ["DIV_VP"]),
     "DIV_SEC": ("เลขาประจำกอง", ["DIV_SEC"]),
     "PR_VP": ("อุปนายกฝ่ายยุทธศาสตร์สื่อ (เผยแพร่ประกาศ)", ["DIV_VP", "PR"]),
-    "PR_SEC": ("เลขากองสื่อ (เผยแพร่ประกาศ)", ["DIV_SEC", "PR"]),
+    "PR_SEC": ("เลขากองสื่อ (เผยแพร่ประกาศ)", ["DIV_SEC", "PR", "PR_SEC"]),
     "MEDIA_HEAD": ("หัวหน้าฝ่ายสื่อ (เผยแพร่ประกาศ)", ["PR"]),
     "PR_DRAFT": ("ทีมสื่อ (ร่างประกาศ)", ["PR_DRAFT"]),
     "UNIT_HEAD": ("หัวหน้าฝ่ายในกองกิจกรรม (จัดการรับสมัครทีมงาน)", ["UNIT_HEAD"]),
@@ -127,6 +129,11 @@ def roles_for(level, function_code):
     """บทบาทของตำแหน่ง = บทบาทตามระดับ + บทบาทของหน้าที่"""
     base = [LEVEL_ROLES[level]] if level in LEVEL_ROLES else []
     return base + [r for r in FUNCTIONS.get(function_code or "", ("", []))[1] if r not in base]
+
+
+def position_roles(pos):
+    """บทบาทของตำแหน่งที่บันทึกไว้ + PR_SEC ซึ่งเพิ่มเข้ามาทีหลัง (ตำแหน่งที่บันทึกก่อนหน้านั้นยังไม่มีในฐานข้อมูล)"""
+    return set(pos.get("roles") or []) | ({"PR_SEC"} if pos.get("function_code") == "PR_SEC" else set())
 
 
 def permission_roles(perm):
@@ -180,7 +187,7 @@ def _roles_from(user, holdings):
     if user.get("account_type") == "SCI":
         roles.add("STUDENT")
     for h in holdings:
-        roles.update(h["position"].get("roles") or [])
+        roles.update(position_roles(h["position"]))
     return roles
 
 
@@ -227,7 +234,7 @@ def holders_of_role(role, year=None):
     positions = [p for p in repo().all("positions") if in_year(p, year)]
     users = set()
     for p in positions:
-        if role in (p.get("roles") or []):
+        if role in position_roles(p):
             for h in repo().where("position_holders", position_id=p["id"], academic_year=year, status="ACTIVE"):
                 users.add(h["user_id"])
     for p in positions:

@@ -7,6 +7,7 @@ from datetime import timedelta
 from flask import Blueprint, Response, abort, current_app, flash, redirect, render_template, request, session, url_for
 from werkzeug.security import check_password_hash, generate_password_hash
 
+from .. import presence
 from ..db import repo
 from ..rbac import OWNER, admin_fields, can_manage_account, current_user, login_required, user_holdings
 from ..seed import run_seed
@@ -342,6 +343,7 @@ def _save_photo(u, path):
 
 @bp.route("/logout", methods=["POST"])
 def logout():
+    presence.forget(session.get("uid"))
     session.clear()
     flash("ออกจากระบบแล้ว", "info")
     return redirect(url_for("public.home"))

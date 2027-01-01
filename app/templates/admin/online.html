@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% import "macros.html" as m with context %}
+{% block title %}ผู้ใช้ที่ออนไลน์{% endblock %}
+{% block content %}
+{% call m.page_header('ผู้ใช้ที่ออนไลน์', 'ใครกำลังใช้ระบบอยู่ตอนนี้ และมีสิทธิ์ระดับไหน') %}{% endcall %}
+
+<form data-live class="row g-2 mb-3">
+  <div class="col-12 col-md-5"><input class="form-control" name="q" value="{{ q }}" placeholder="ค้นหาชื่อ / รหัส / ตำแหน่ง..." aria-label="ค้นหา"></div>
+  <div class="col-6 col-md-3"><select class="form-select" name="level" aria-label="ระดับสิทธิ์"><option value="">ทุกระดับสิทธิ์</option>
+    {% for k in levels %}<option value="{{ k }}" {% if level == k %}selected{% endif %}>{{ LEVELS[k][0] }}</option>{% endfor %}</select></div>
+  <div class="col-6 col-md-4"><select class="form-select" name="show" aria-label="ช่วงเวลา"><option value="">ใช้งานใน 24 ชั่วโมง</option><option value="now" {% if show == 'now' %}selected{% endif %}>เฉพาะที่ออนไลน์อยู่</option></select></div>
+  <div class="live-btn col-12 d-grid"><button class="btn btn-sta">กรอง</button></div>
+</form>
+
+<div id="onlineList" data-refresh="60">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+    <div><span class="online-dot is-on"></span> <b>{{ counts.online }}</b> คนออนไลน์อยู่ <span class="text-secondary small">· {{ counts.day }} คนใน 24 ชั่วโมง</span></div>
+    <div class="small text-secondary">อัปเดตล่าสุด {{ at|thaidate }}</div>
+  </div>
+  <div class="card"><ul class="list-group list-group-flush online-list">
+    {% for r in rows %}{% set lv = LEVELS[r.level] %}
+    <li class="list-group-item d-flex align-items-center gap-3">
+      <span class="online-dot {{ 'is-on' if r.online }}" title="{{ 'ออนไลน์' if r.online else 'ไม่ได้ออนไลน์' }}"></span>
+      <div class="flex-grow-1" style="min-width:0">
+        <div>{{ r.name }} <span class="badge text-bg-{{ lv[1] }}">{{ lv[0] }}</span>{% if r.id == me.id %} <span class="small text-secondary">(คุณ)</span>{% endif %}</div>
+        <div class="small text-secondary text-break">{{ r.code }}{% if r.positions %} · {{ r.positions|join(', ') }}{% endif %}</div>
+      </div>
+      <div class="small text-end text-nowrap {{ 'text-success fw-semibold' if r.online else 'text-secondary' }}">{{ 'ออนไลน์' if r.online else r.ago }}</div>
+    </li>
+    {% else %}<li class="list-group-item">{{ m.empty('ไม่พบผู้ใช้ตามตัวกรอง') }}</li>{% endfor %}
+  </ul></div>
+</div>
+<p class="small text-secondary mt-2 mb-0">ถือว่าออนไลน์เมื่อใช้งานภายใน {{ minutes }} นาทีที่ผ่านมา ระบบเก็บเฉพาะเวลาใช้งานล่าสุด ไม่เก็บว่าเปิดหน้าไหน</p>
+{% endblock %}

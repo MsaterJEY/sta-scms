@@ -71,6 +71,8 @@
             <input class="form-control" id="pn{{ n }}" name="name" required value="{{ p.name if p else '' }}" placeholder="เช่น เจ้าหน้าที่ประชาสัมพันธ์"></div>
           <div><label class="form-label" for="pd{{ n }}">กองของตำแหน่ง <span class="text-danger">*</span></label>
             <select class="form-select" id="pd{{ n }}" name="division_id">{% for d in divisions %}<option value="{{ d.id }}" {% if p and p.division_id == d.id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></div>
+          <div><label class="form-label" for="pu{{ n }}">ฝ่าย <span class="evx-optional">(ถ้ามี)</span></label>
+            <input class="form-control" id="pu{{ n }}" name="unit_name" maxlength="80" value="{{ p.unit_name or '' if p else '' }}" placeholder="เช่น กีฬาและนันทนาการ"></div>
           <div><label class="form-label" for="pq{{ n }}">จำนวนที่เปิดรับ (คน) <span class="text-danger">*</span></label>
             <input class="form-control js-quota" id="pq{{ n }}" type="number" min="1" name="quota" value="{{ p.quota if p else 5 }}"></div>
         </div>

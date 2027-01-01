@@ -24,7 +24,8 @@ bp = Blueprint("team", __name__, url_prefix="/team")
 EVENT_STATUS = {"OPEN": ("เปิดรับสมัคร", "success"), "WAITING": ("รอเปิดรับสมัคร", "warning"),
                 "CLOSED": ("ปิดรับสมัครแล้ว", "secondary")}
 APP_STATUS = {"PENDING": ("รอพิจารณา", "warning"), "APPROVED": ("ผ่านการคัดเลือก", "success"),
-              "REJECTED": ("ไม่ผ่าน", "danger")}
+              "REJECTED": ("ไม่ผ่าน", "danger"), "DECLINED": ("สละสิทธิ์", "secondary")}
+INACTIVE = ("REJECTED", "DECLINED")  # ไม่นับในโควตา และสมัครกิจกรรมเดิมใหม่ได้
 TYPE_LABELS = {"ALL": "คณะกรรมการและอนุกรรมการ", "COMM": "เฉพาะคณะกรรมการ", "SUBCOMM": "เฉพาะอนุกรรมการ"}
 MEMBER_LABELS = {"COMM": "คณะกรรมการ", "SUBCOMM": "อนุกรรมการ"}
 GENDER_LABELS = {"M": "ชาย", "F": "หญิง"}
@@ -33,7 +34,8 @@ GENDER_LABELS = {"M": "ชาย", "F": "หญิง"}
 @bp.app_context_processor
 def _labels():
     return {"TEAM_EVENT_STATUS": EVENT_STATUS, "TEAM_APP_STATUS": APP_STATUS, "TEAM_TYPES": TYPE_LABELS,
-            "TEAM_MEMBERS": MEMBER_LABELS, "TEAM_GENDERS": GENDER_LABELS, "team_cover_url": cover_url}
+            "TEAM_MEMBERS": MEMBER_LABELS, "TEAM_GENDERS": GENDER_LABELS, "team_cover_url": cover_url,
+            "team_shown": shown_status, "team_round_name": round_name, "team_round": round_no}
 
 
 def cover_url(ev):
@@ -107,7 +109,7 @@ def member_info(user):
 
 
 def tally(pos, apps):
-    rows = [a for a in apps if a.get("position_id") == pos["id"] and a.get("status") != "REJECTED"]
+    rows = [a for a in apps if a.get("position_id") == pos["id"] and a.get("status") not in INACTIVE]
     out = {"count": len(rows)}
     for key, field in (("M", "gender"), ("F", "gender"), ("COMM", "member_type"), ("SUBCOMM", "member_type")):
         out[key] = sum(1 for a in rows if a.get(field) == key)
@@ -146,6 +148,36 @@ def gender_text(pos):
     if g == "SPLIT":
         return f"ชาย {_int(pos.get('male_quota'))} · หญิง {_int(pos.get('female_quota'))}"
     return f"{GENDER_LABELS[g]}เท่านั้น" if g in GENDER_LABELS else "ไม่จำกัดเพศ"
+
+
+def is_open_to(a):
+    """ใบสมัครนี้ยังมีผลกับผู้สมัครหรือไม่ ผลที่ยังไม่ประกาศถือว่ายังมีผล จึงไม่เผยผลก่อนประกาศ"""
+    return a.get("status") not in INACTIVE or bool(a.get("result_hidden"))
+
+
+def shown_status(a):
+    """(ข้อความ, สี) ของสถานะที่ผู้สมัครเห็น: พิจารณาแล้วแต่ยังไม่ประกาศ = รอประกาศผล"""
+    if a.get("result_hidden"):
+        return ("รอประกาศผล", "info")
+    return APP_STATUS.get(a.get("status"), (a.get("status"), "secondary"))
+
+
+def round_no(ev):
+    return int(ev.get("round") or 1)
+
+
+def round_name(n):
+    return "รอบแรก" if int(n or 1) <= 1 else "รอบเก็บตก" + (f" ครั้งที่ {int(n) - 1}" if int(n) > 2 else "")
+
+
+def deadline_of(ev, a=None):
+    """วันเวลาสุดท้ายที่สละสิทธิ์ได้ ของรอบที่ใบสมัครนี้ถูกประกาศ (ไม่ส่ง a = รอบปัจจุบัน)"""
+    return (ev.get("deadlines") or {}).get(str((a or {}).get("announced_round") or round_no(ev)))
+
+
+def can_decline(ev, a):
+    until = deadline_of(ev, a)
+    return bool(a.get("status") == "APPROVED" and a.get("announced_round") and until and now_iso() <= until)
 
 
 def positions_of(eid, apps=None, div_names=None):
@@ -209,9 +241,11 @@ def index():
         ev["open_positions"] = [p for p in pos if not p["full"]]
         ev["full_count"] = len(pos) - len(ev["open_positions"])
         ev["position_count"] = len(pos)
-        ev["applicant_count"] = sum(1 for a in ev_apps if a.get("status") != "REJECTED")
+        ev["applicant_count"] = sum(1 for a in ev_apps if a.get("status") not in INACTIVE)
         ev["dates"] = date_range(ev)
-    return render_template("team/index.html", events=events, manager=is_manager())
+    announced = sorted((e for e in repo().where("team_events", status="CLOSED") if e.get("announced_at")),
+                       key=lambda e: e["announced_at"], reverse=True)[:6]
+    return render_template("team/index.html", events=events, manager=is_manager(), announced=announced)
 
 
 @bp.route("/<eid>")
@@ -226,7 +260,7 @@ def detail(eid):
     div_names = {d["id"]: d.get("name") for d in repo().all("divisions")}
     positions = positions_of(eid, apps, div_names)
     info = member_info(u) if u else None
-    active = next((a for a in mine if a.get("status") != "REJECTED"), None)
+    active = next((a for a in mine if is_open_to(a)), None)
     for p in positions:
         p["pct"] = min(100, round(p["tally"]["count"] * 100 / max(1, _int(p.get("quota")))))
         p["block"] = None
@@ -239,7 +273,7 @@ def detail(eid):
     for p in positions:
         groups.setdefault(p["division_name"], []).append(p)
     return render_template("team/detail.html", ev=ev, groups=groups, dates=date_range(ev), manager=manager,
-                           info=info, active=active, div_names=div_names,
+                           info=info, active=active, div_names=div_names, announced=announced_groups(eid, apps) if u else [],
                            can_apply=bool(u) and ev.get("status") == "OPEN" and not active)
 
 
@@ -263,7 +297,7 @@ def apply(pid):
         flash("กิจกรรมนี้ปิดรับสมัครแล้ว", "danger")
         return back
     apps = repo().where("team_applications", event_id=ev["id"])
-    if any(a.get("user_id") == u["id"] and a.get("status") != "REJECTED" for a in apps):
+    if any(a.get("user_id") == u["id"] and is_open_to(a) for a in apps):
         flash("คุณได้สมัครเข้าร่วมกิจกรรมนี้ไปแล้ว ไม่สามารถสมัครซ้ำได้", "warning")
         return back
     # สมาชิกชมรมจิตอาสา (แกนนำ/กรรมการ/อนุกรรมการ) สมัครได้ แต่ต้องยินยอมว่าจะไม่ได้ชั่วโมงกิจกรรม
@@ -294,13 +328,13 @@ def apply(pid):
         "student_code": u.get("student_code") or "", "year_level": u.get("year_level"),
         "home_division_id": info["division_id"], "member_type": info["type"], "gender": gender,
         "status": "PENDING", "submitted_at": now_iso(), "added_by": None,
-        "volunteer_club": no_hours, "no_hours": no_hours,
+        "volunteer_club": no_hours, "no_hours": no_hours, "round": round_no(ev),
     })
     # ตรวจซ้ำหลังบันทึก: ถ้ามีคำขอที่มาก่อนทำให้ซ้ำหรือเกินโควตา (กดพร้อมกัน) ให้ถอนรายการนี้ออก
     rows = sorted(repo().where("team_applications", event_id=ev["id"]), key=lambda a: (a.get("submitted_at") or "", a["id"]))
     before = rows[:next((i for i, a in enumerate(rows) if a["id"] == aid), len(rows))]
     lost = "คุณได้สมัครเข้าร่วมกิจกรรมนี้ไปแล้ว" if any(
-        a.get("user_id") == u["id"] and a.get("status") != "REJECTED" for a in before) else quota_block(
+        a.get("user_id") == u["id"] and is_open_to(a) for a in before) else quota_block(
         pos, tally(pos, before), gender, info["type"])
     if lost:
         repo().delete("team_applications", aid)
@@ -324,7 +358,10 @@ def my():
     positions = {a["position_id"]: repo().get("team_positions", a["position_id"]) or {} for a in apps}
     div_names = {d["id"]: d.get("name") for d in repo().all("divisions")}
     for a in apps:
-        a["activity_id"] = events[a["event_id"]].get("activity_id") if activities_on() and a.get("status") == "APPROVED" else None
+        ev = events[a["event_id"]]
+        a["activity_id"] = ev.get("activity_id") if activities_on() and a.get("status") == "APPROVED" and not a.get("result_hidden") else None
+        a["until"] = deadline_of(ev, a) if a.get("status") == "APPROVED" and a.get("announced_round") else None
+        a["can_decline"] = can_decline(ev, a)
     return render_template("team/my.html", apps=apps, events=events, positions=positions, div_names=div_names,
                            info=member_info(u))
 
@@ -338,7 +375,8 @@ def manage():
     events = sort_events(repo().all("team_events"))
     apps = repo().all("team_applications")
     for ev in events:
-        ev["applicant_count"] = sum(1 for a in apps if a.get("event_id") == ev["id"] and a.get("status") != "REJECTED")
+        ev["applicant_count"] = sum(1 for a in apps if a.get("event_id") == ev["id"] and a.get("status") not in INACTIVE)
+        ev["to_announce"] = sum(1 for a in apps if a.get("event_id") == ev["id"] and a.get("status") == "APPROVED" and not a.get("announced_round"))
         ev["pending_count"] = sum(1 for a in apps if a.get("event_id") == ev["id"] and a.get("status") == "PENDING")
         ev["dates"] = date_range(ev)
     stats = {k: sum(1 for e in events if e.get("status") == k) for k in EVENT_STATUS}
@@ -448,10 +486,20 @@ def event_status(eid):
     if action in ("OPEN", "CLOSED"):
         if action == "OPEN" and not repo().where("team_positions", event_id=eid):
             flash("ยังเปิดรับสมัครไม่ได้ กรุณาเพิ่มตำแหน่งอย่างน้อย 1 ตำแหน่ง", "danger")
+        elif action == "OPEN" and int(ev.get("announced_round") or 0) >= round_no(ev):
+            # ประกาศรายชื่อรอบนี้ไปแล้ว การเปิดรับอีกครั้งจึงเป็นรอบเก็บตก
+            if all(p["full"] for p in positions_of(eid)):
+                flash("ทุกตำแหน่งเต็มแล้ว ไม่มีที่ว่างสำหรับรอบเก็บตก", "warning")
+            else:
+                n = round_no(ev) + 1
+                repo().update("team_events", eid, {"status": "OPEN", "round": n, "ready_round": None})
+                audit("team.extra_round", "team_event", eid, new={"round": n})
+                flash(f"เปิด{round_name(n)}แล้ว: {ev.get('title')} รับเฉพาะตำแหน่งที่ยังว่าง", "success")
         else:
-            repo().update("team_events", eid, {"status": action})
+            repo().update("team_events", eid, {"status": action, "ready_round": None})
             audit("team.event_status", "team_event", eid, new=action)
             flash(f"{EVENT_STATUS[action][0]}: {ev.get('title')}", "success")
+            tell_ready(eid)
     elif action == "pin":
         if not can("team.delete"):
             abort(403)
@@ -488,7 +536,9 @@ def _position_from_form(f):
     valid = {d["id"] for d in repo().all("divisions")}
     scope = f.get("scope")  # all = ทุกกอง, limit = เฉพาะกองที่เลือก (ไม่ส่งมา = ดูจากรายการที่เลือก)
     restrict = [] if scope == "all" else [d for d in f.getlist("restrict") if d in valid]
+    unit = f.get("unit_name", "").strip()[:80]
     data = {"name": f.get("name", "").strip(), "division_id": f.get("division_id"),
+            "unit_name": (unit[4:].strip() if unit.startswith("ฝ่าย") else unit) or None,
             "description": f.get("description", "").strip()[:500], "quota": quota, "applicant_type": want,
             "type_cap": cap, "comm_quota": comm, "sub_quota": sub, "gender": gender, "male_quota": male,
             "female_quota": female, "restrict_divisions": restrict}
@@ -563,7 +613,7 @@ def _applicant_rows(eid, args):
     if q:
         rows = [a for a in rows if q in f"{a.get('full_name', '')} {a.get('student_code', '')}".lower()]
     if status == "active":
-        rows = [a for a in rows if a.get("status") != "REJECTED"]
+        rows = [a for a in rows if a.get("status") not in INACTIVE]
     elif status:
         rows = [a for a in rows if a.get("status") == status]
     if pid:
@@ -622,10 +672,11 @@ def add_applicant(eid):
             "member_type": f.get("member_type") if f.get("member_type") in MEMBER_LABELS else None,
             "gender": f.get("gender") if f.get("gender") in GENDER_LABELS else None,
             "status": "PENDING" if f.get("status") == "PENDING" else "APPROVED", "submitted_at": now_iso(),
-            "added_by": current_user()["id"],
+            "added_by": current_user()["id"], "round": round_no(_event(eid)),
         })
         audit("team.applicant_add", "team_application", aid, new={"full_name": name})
         flash("เพิ่มผู้สมัครแล้ว", "success")
+        tell_ready(eid)
     return redirect(url_for("team.applicants", eid=eid))
 
 
@@ -644,17 +695,23 @@ def application_status(aid):
         repo().delete("team_applications", aid)
         audit("team.applicant_delete", "team_application", aid, old={"full_name": a.get("full_name")})
         flash("ลบประวัติการสมัครแล้ว", "info")
+    elif action == "DECLINED":
+        # ผู้สมัครที่มีบัญชีต้องกดสละสิทธิ์เอง ผู้จัดบันทึกแทนได้เฉพาะคนนอกที่ไม่มีบัญชี และภายในเวลาเดียวกัน
+        if a.get("user_id") or not can_decline(ev, a):
+            abort(400)
+        repo().update("team_applications", aid, {"status": "DECLINED", "declined_at": now_iso()})
+        audit("team.decline", "team_application", aid, old="APPROVED", new="DECLINED", note="ผู้จัดบันทึกแทนคนนอก")
+        flash(f"บันทึกการสละสิทธิ์ของ {a.get('full_name')} แล้ว", "success")
     elif action in APP_STATUS:
-        repo().update("team_applications", aid, {"status": action, "decided_by": current_user()["id"],
-                                                 "decided_at": now_iso()})
+        # ผลยังไม่แจ้งผู้สมัครจนกว่าจะประกาศรายชื่อ ถ้าแก้ผลหลังประกาศ ต้องประกาศใหม่
+        repo().update("team_applications", aid, {"status": action, "decided_by": current_user()["id"], "decided_at": now_iso(),
+                                                 "result_hidden": action != "PENDING", "announced_round": None})
         audit("team.applicant_status", "team_application", aid, old=a.get("status"), new=action)
         sync_staff(ev, dict(a, status=action))
-        if a.get("user_id") and action != "PENDING":
-            linked = activities_on() and action == "APPROVED" and ev.get("activity_id")
-            notify(a["user_id"], f"ผลการสมัครทีมงาน {ev.get('title')}",
-                   APP_STATUS[action][0] + (" — เช็กชื่อและดูชั่วโมงได้ที่หน้ากิจกรรม" if linked else ""),
-                   url_for("activities.detail", aid=ev["activity_id"]) if linked else url_for("team.my"), event="TEAM",
-                   line_text=f"ผลการสมัครทีมงาน {ev.get('title')}: {APP_STATUS[action][0]}")
+        if a.get("user_id") and a.get("announced_round"):
+            notify(a["user_id"], f"มีการแก้ผลการคัดเลือกทีมงาน {ev.get('title')}", "ผลเดิมถูกยกเลิก กรุณารอประกาศใหม่",
+                   url_for("team.my"), event="TEAM")
+        tell_ready(ev["id"])
     else:
         abort(400)
     return redirect(request.referrer or url_for("team.applicants", eid=ev["id"]))
@@ -711,3 +768,6 @@ def ds_team_applicants(args):
            for a in _grouped(rows)]
     return "team-applicants", ["ชื่อ-นามสกุล", "รหัสนักศึกษา", "ชั้นปี", "กอง", "ตำแหน่ง", "กองต้นสังกัด", "ประเภท", "เพศ",
                                "สถานะ", "ชั่วโมงกิจกรรม", "วันที่สมัคร"], out
+
+
+from .team_announce import announced_groups, tell_ready  # noqa: E402 (อยู่ท้ายไฟล์เพราะโมดูลนั้นใช้ตัวช่วยจากไฟล์นี้)

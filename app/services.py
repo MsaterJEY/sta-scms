@@ -59,6 +59,26 @@ def notify(user_ids, title, body="", link=None, email=False, event=None, line_te
                     line._log(uid, event, "EMAIL", "FALLBACK" if sent else "FAILED", None if sent else "smtp")
 
 
+def notify_each(items, event=None):
+    """แจ้งหลายคนที่ข้อความต่างกัน: items = [(user_id, title, body, link)]
+
+    บันทึกแจ้งเตือนในระบบให้ครบทุกคนในครั้งเดียวก่อน แล้วค่อยส่ง LINE ทีละคน
+    """
+    import uuid
+
+    from . import line
+    items = [i for i in items if i[0]]
+    repo().set_many([("notifications", uuid.uuid4().hex[:20], {
+        "user_id": uid, "title": title, "body": body, "link": link, "is_read": False, "created_at": now_iso()})
+        for uid, title, body, link in items])
+    for uid, title, body, link in items:
+        if event and line.deliver(uid, event, link, text=f"{title} · {body}" if body else title) == "FAILED":
+            u = repo().get("users", uid)
+            if u and u.get("email"):
+                sent = send_email(u["email"], title, f"{body}\n\n{(current_app.config.get('SITE_URL') or '') + (link or '')}")
+                line._log(uid, event, "EMAIL", "FALLBACK" if sent else "FAILED", None if sent else "smtp")
+
+
 def notify_role(role, title, body="", link=None, exclude=None):
     ids = holders_of_role(role) - set(exclude or [])
     notify(list(ids), title, body, link)

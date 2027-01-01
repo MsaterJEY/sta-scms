@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% import "macros.html" as m with context %}
+{% block title %}สิทธิ์ตามตำแหน่งบอร์ด{% endblock %}
+{% block content %}
+{% call m.page_header('สิทธิ์ตามตำแหน่งบอร์ด ปี ' ~ year, 'เป็นผู้ถือตำแหน่งแล้วได้สิทธิ์ทันที พ้นตำแหน่งแล้วสิทธิ์หายทันที ไม่มีตำแหน่งไหนได้สิทธิ์ผู้ดูแลระบบ') %}
+<form><select class="form-select form-select-sm" name="year" aria-label="ปีการศึกษา" onchange="this.form.submit()">{% for y in years %}<option value="{{ y.id }}" {% if y.id|int == year %}selected{% endif %}>{{ y.id }}</option>{% endfor %}</select></form>
+<a class="btn btn-sm btn-outline-secondary" href="{{ url_for('admin.holders', year=year) }}">ผู้ถือตำแหน่งตามวาระ</a>
+{% endcall %}
+
+{% if n_add or n_end %}
+<form method="post" class="card mb-3 border-warning" data-confirm="ปรับสิทธิ์ตามรายการที่เลือก? คนที่ได้ตำแหน่งจะใช้สิทธิ์ได้ทันที คนที่สิ้นสุดตำแหน่งจะเสียสิทธิ์ทันที">{{ m.csrf() }}<input type="hidden" name="year" value="{{ year }}">
+  <div class="card-header"><i class="bi bi-arrow-left-right me-1"></i>ไม่ตรงกับโครงสร้างองค์กร {{ n_add + n_end }} รายการ</div>
+  <ul class="list-group list-group-flush">
+    {% for r in rows %}
+    {% for h in r.end %}<li class="list-group-item"><label class="d-flex gap-2"><input class="form-check-input" type="checkbox" name="end" value="{{ h.id }}" checked>
+      <span><span class="badge text-bg-danger">สิ้นสุด</span> {{ h.name }} <span class="text-secondary small">· {{ r.name }} (ไม่อยู่ในโครงสร้างองค์กรแล้ว)</span></span></label></li>{% endfor %}
+    {% for u in r.add %}<li class="list-group-item"><label class="d-flex gap-2"><input class="form-check-input" type="checkbox" name="add" value="{{ r.id }}:{{ u.id }}" checked>
+      <span><span class="badge text-bg-success">ให้สิทธิ์</span> {{ u.name }} <span class="text-secondary small">· {{ r.name }}</span></span></label></li>{% endfor %}
+    {% endfor %}
+  </ul>
+  <div class="card-body d-flex flex-wrap justify-content-between align-items-center gap-2"><span class="small text-secondary">จับคู่ด้วยรหัสนักศึกษา ตรวจรายชื่อก่อน แล้วเอาเครื่องหมายออกจากรายการที่ยังไม่ต้องการปรับ</span>
+    <button class="btn btn-sta">ปรับสิทธิ์ตามที่เลือก</button></div>
+</form>
+{% else %}<div class="alert alert-success small"><i class="bi bi-check-circle me-1"></i>ผู้ถือตำแหน่งตรงกับโครงสร้างองค์กรแล้ว</div>{% endif %}
+
+<details class="card mb-3"><summary class="card-header">สิทธิ์ที่บอร์ดทุกคนได้ ({{ common|length }})</summary>
+  <ul class="small mb-0 py-3">{% for p in common %}<li>{{ p }}</li>{% endfor %}</ul></details>
+
+<div class="card"><div class="table-responsive"><table class="table align-top mb-0 perm-table">
+  <thead><tr><th>ตำแหน่ง</th><th>ผู้ถือตอนนี้</th><th>สิทธิ์เพิ่มจากบอร์ดทั่วไป</th></tr></thead><tbody>
+  {% for r in rows %}
+  <tr><td><div class="fw-semibold">{{ r.name }}</div><div class="small text-secondary">{{ r.division }}</div></td>
+    <td class="small">{% for h in r.holders + r.end %}<div>{{ h.name }}</div>{% else %}<span class="text-secondary">ว่าง</span>{% endfor %}
+      {% for x in r.no_account %}<div class="text-warning-emphasis"><i class="bi bi-hourglass-split"></i> {{ x.name }}: {{ x.why }}</div>{% endfor %}</td>
+    <td>{% if r.perms %}<ul class="small mb-0 ps-3">{% for p in r.perms %}<li>{{ p }}</li>{% endfor %}</ul>{% else %}<span class="badge text-bg-warning">ไม่มีสิทธิ์เพิ่ม</span>{% endif %}</td></tr>
+  {% endfor %}</tbody></table></div></div>
+<p class="small text-secondary mt-2">เปลี่ยนว่าตำแหน่งไหนได้สิทธิ์ชุดไหน: ผู้ดูแลระบบแก้ "หน้าที่ในระบบ" ที่หน้ากองและตำแหน่ง</p>
+{% endblock %}

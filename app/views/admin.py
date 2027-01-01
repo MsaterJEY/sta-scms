@@ -5,6 +5,7 @@ from flask import Blueprint, abort, current_app, flash, redirect, render_templat
 
 from werkzeug.security import check_password_hash, generate_password_hash
 
+from .. import presence
 from ..db import repo
 from ..exports import dataset
 from ..rbac import (ADMIN_LEVELS, FUNCTIONS, GRANTOR, OWNER, PERMISSIONS, ROLE_GROUPS, ROLE_LABELS, admin_fields, admin_rank, can,
@@ -147,6 +148,24 @@ def admins():
     return render_template("admin/admins.html", rows=rows, q=q, found=found[:20], more=len(found) > 20, history=history[:20],
                            admin_rank=admin_rank, admin_levels=ADMIN_LEVELS, my_rank=admin_rank(me),
                            levels_for=lambda u: grantable_levels(me, u), has_owner=any(admin_rank(u) == OWNER for u in rows))
+
+
+@bp.route("/online")
+@permission_required("admin.manage")
+def online():
+    """บัญชีที่กำลังใช้งาน และที่ใช้งานใน 24 ชั่วโมง พร้อมระดับสิทธิ์ (ไม่เก็บว่าเปิดหน้าไหน)"""
+    rows = presence.recent()
+    counts = {"online": sum(1 for r in rows if r["online"]), "day": len(rows)}
+    q, level, show = ((request.args.get(k) or "").strip() for k in ("q", "level", "show"))
+    levels = [x for x in presence.LEVELS if any(r["level"] == x for r in rows)]
+    if q:
+        rows = [r for r in rows if q.lower() in f"{r['name']} {r['code']} {' '.join(r['positions'])}".lower()]
+    if level:
+        rows = [r for r in rows if r["level"] == level]
+    if show == "now":
+        rows = [r for r in rows if r["online"]]
+    return render_template("admin/online.html", rows=rows, counts=counts, q=q, level=level, show=show, levels=levels,
+                           LEVELS=presence.LEVELS, minutes=presence.ONLINE_MINUTES, at=now_iso())
 
 
 @bp.route("/users/<uid>", methods=["GET", "POST"])
