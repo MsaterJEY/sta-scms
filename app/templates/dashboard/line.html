@@ -11,7 +11,7 @@
 
 {% block content %}
 {% call m.page_header('แจ้งเตือนทาง LINE', 'ช่องทางเสริม — แจ้งเตือนในระบบยังเป็นช่องทางหลัก ไม่เชื่อม LINE ก็ใช้งานได้ครบ') %}
-<a class="btn btn-sm btn-outline-secondary" href="{{ url_for('dashboard.notifications') }}">การแจ้งเตือนในระบบ</a>
+<a class="btn btn-sm btn-outline-secondary" href="{{ url_for('dashboard.notifications') }}">แจ้งเตือนทั้งหมด</a>
 {% endcall %}
 
 {% if not configured %}

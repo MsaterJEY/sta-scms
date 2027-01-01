@@ -1,10 +1,13 @@
 """หน้าหลักหลังล็อกอิน แจ้งเตือน และศูนย์รวมรายการรออนุมัติ"""
+from datetime import timedelta
+
 from flask import Blueprint, current_app, redirect, render_template, request, url_for
 
 from .. import home
 from ..db import repo
 from ..rbac import can, current_user, login_required, user_holdings
 from ..services import approval_state, approver_role_for
+from ..utils import now, parse_dt
 
 bp = Blueprint("dashboard", __name__, url_prefix="/app")
 
@@ -52,6 +55,21 @@ def notifications():
                 repo().update("notifications", n["id"], {"is_read": True})
         return redirect(url_for("dashboard.notifications"))
     return render_template("dashboard/notifications.html", items=items[:200])
+
+
+PANEL_DAYS = 7
+
+
+@bp.route("/notifications/panel")
+@login_required
+def notification_panel():
+    """เนื้อในกล่องที่ไอคอนกระดิ่ง (app.js ดึงมาตอนกดเปิด) แสดงเฉพาะ 7 วันล่าสุด"""
+    since = now() - timedelta(days=PANEL_DAYS)
+    items = sorted(repo().where("notifications", user_id=current_user()["id"]), key=lambda n: n.get("created_at", ""), reverse=True)
+    recent = [n for n in items if (parse_dt(n.get("created_at")) or since) > since]
+    unread = sum(not n.get("is_read") for n in items)
+    return render_template("dashboard/_note_panel.html", items=recent, unread=unread,
+                           older_unread=unread - sum(not n.get("is_read") for n in recent))
 
 
 @bp.route("/notifications/<nid>")

@@ -449,7 +449,7 @@ def form(eid=None):
 
     if request.method == "POST":
         f = request.form
-        data = {"title": f.get("title", "").strip(), "start_date": f.get("start_date") or "",
+        data = {"title": f.get("title", "").strip(), "title_en": f.get("title_en", "").strip()[:150], "start_date": f.get("start_date") or "",
                 "end_date": f.get("end_date") or "", "location": f.get("location", "").strip(),
                 "description": f.get("description", "").strip(), "note": f.get("note", "").strip()}
         # ปิดโมดูลกิจกรรมอยู่: คงค่าการเชื่อมเดิมไว้ ไม่ให้ฟอร์มล้างทิ้ง

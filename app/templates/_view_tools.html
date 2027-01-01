@@ -1,10 +1,11 @@
 {# ปรับขนาดตัวอักษร + เปลี่ยนภาษา ใช้ทั้งแถบลอยริมซ้ายของเว็บไซต์และท้ายเมนูของระบบ #}
-<div class="vt-group" role="group" aria-label="ปรับขนาดตัวอักษร">
-  <button type="button" class="vt-btn" data-fs="s" title="ตัวอักษรเล็ก" aria-label="ตัวอักษรเล็ก"><span style="font-size:.75em">ก</span></button>
-  <button type="button" class="vt-btn" data-fs="m" title="ตัวอักษรปกติ" aria-label="ตัวอักษรปกติ">ก</button>
-  <button type="button" class="vt-btn" data-fs="l" title="ตัวอักษรใหญ่" aria-label="ตัวอักษรใหญ่"><span style="font-size:1.25em">ก</span></button>
+<div class="vt-group" role="group" aria-label="{{ _('ปรับขนาดตัวอักษร') }}">
+  <button type="button" class="vt-btn" data-fs="s" title="{{ _('ตัวอักษรเล็ก') }}" aria-label="{{ _('ตัวอักษรเล็ก') }}"><span style="font-size:.75em">ก</span></button>
+  <button type="button" class="vt-btn" data-fs="m" title="{{ _('ตัวอักษรปกติ') }}" aria-label="{{ _('ตัวอักษรปกติ') }}">ก</button>
+  <button type="button" class="vt-btn" data-fs="l" title="{{ _('ตัวอักษรใหญ่') }}" aria-label="{{ _('ตัวอักษรใหญ่') }}"><span style="font-size:1.25em">ก</span></button>
 </div>
-<div class="vt-group" role="group" aria-label="เปลี่ยนภาษา">
-  <button type="button" class="vt-btn" data-lang="th" aria-label="ภาษาไทย">TH</button>
-  <button type="button" class="vt-btn" data-lang="en" aria-label="English">EN</button>
-</div>
+{# แสดงเฉพาะหน้าที่แปลแล้ว (app/i18n.py) #}
+{% if has_english %}<div class="vt-group" role="group" aria-label="{{ _('เปลี่ยนภาษา') }}">
+  <button type="button" class="vt-btn{{ ' active' if lang == 'th' }}" data-lang="th" lang="th" aria-label="ภาษาไทย" aria-pressed="{{ 'true' if lang == 'th' else 'false' }}">TH</button>
+  <button type="button" class="vt-btn{{ ' active' if lang == 'en' }}" data-lang="en" lang="en" aria-label="English" aria-pressed="{{ 'true' if lang == 'en' else 'false' }}">EN</button>
+</div>{% endif %}

@@ -41,6 +41,10 @@
         <textarea class="form-control mb-2" id="hl" name="hero_lead" rows="2" maxlength="200">{{ hero.lead }}</textarea>
         <label class="form-label" for="hs">ข้อความเล็ก</label>
         <input class="form-control" id="hs" name="hero_sub" maxlength="200" value="{{ hero.sub }}">
+        <details class="en-fields mt-2" {% if hero.title_en or hero.lead_en or hero.sub_en %}open{% endif %}><summary>ภาษาอังกฤษ (ไม่บังคับ)</summary>
+          <label class="form-label mt-2" for="hte">หัวข้อใหญ่</label><input class="form-control mb-2" id="hte" name="hero_title_en" maxlength="80" lang="en" value="{{ hero.title_en or '' }}">
+          <label class="form-label" for="hle">ข้อความรอง</label><textarea class="form-control mb-2" id="hle" name="hero_lead_en" rows="2" maxlength="200" lang="en">{{ hero.lead_en or '' }}</textarea>
+          <label class="form-label" for="hse">ข้อความเล็ก</label><input class="form-control" id="hse" name="hero_sub_en" maxlength="200" lang="en" value="{{ hero.sub_en or '' }}"></details>
       </div>
       <div class="col-lg-6">
         <label class="form-label" for="hb">รูปพื้นหลัง (ไม่บังคับ)</label>

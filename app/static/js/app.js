@@ -1,4 +1,8 @@
+// ข้อความบนหน้าเว็บไซต์ภาษาอังกฤษ: คำแปลมาจาก app/i18n.py (window.STA_TEXT) ถ้าไม่มีใช้ข้อความไทย
+window.staText = (text, values = {}) => ((window.STA_TEXT || {})[text] || text).replace(/\{(\w+)\}/g, (m, k) => (k in values ? values[k] : m));
+
 (function () {
+  const T = window.staText;
   const csrf = document.querySelector('meta[name="csrf-token"]')?.content;
 
   function toast(msg) {
@@ -11,7 +15,7 @@
   // ---------- กล่องแจ้งเตือน/ยืนยันของเว็บ ใช้แทน alert() และ confirm() ของเบราว์เซอร์ ----------
   const DANGER = /ลบ|ล้าง|สละสิทธิ์|ถอน|ยกเลิก|ตัดจำหน่าย|สิ้นสุด|กู้คืนไม่ได้|ย้อนกลับ|ใช้ไม่ได้|เรียกคืนเองไม่ได้/;
 
-  function openDialog(msg, { ok = 'ยืนยัน', cancel = null, tone = 'ask' } = {}) {
+  function openDialog(msg, { ok = T('ยืนยัน'), cancel = null, tone = 'ask' } = {}) {
     // ประโยคแรก (ถึงเครื่องหมาย ?) เป็นหัวข้อ ที่เหลือเป็นคำอธิบาย
     const cut = msg.search(/\?(\s|$)/);
     const title = cut > 0 ? msg.slice(0, cut + 1) : msg;
@@ -37,8 +41,8 @@
       dlg.showModal();
     });
   }
-  const appConfirm = (msg, opts) => openDialog(msg, { cancel: 'ยกเลิก', tone: DANGER.test(msg) ? 'danger' : 'ask', ...opts });
-  const appAlert = (msg) => openDialog(msg, { ok: 'ตกลง', tone: 'info' });
+  const appConfirm = (msg, opts) => openDialog(msg, { cancel: T('ยกเลิก'), tone: DANGER.test(msg) ? 'danger' : 'ask', ...opts });
+  const appAlert = (msg) => openDialog(msg, { ok: T('ตกลง'), tone: 'info' });
   window.appConfirm = appConfirm;
   window.appAlert = appAlert;
   document.addEventListener('click', (e) => { e.target.closest('[data-dialog-close]')?.closest('dialog')?.close(); });
@@ -66,15 +70,15 @@
     const v = el.validity;
     if (v.customError) return el.validationMessage;
     if (v.valueMissing) {
-      if (el.type === 'checkbox') return 'กรุณาทำเครื่องหมายในช่องนี้';
-      if (el.type === 'file') return 'กรุณาเลือกไฟล์';
-      return el.type === 'radio' || el.tagName === 'SELECT' ? 'กรุณาเลือกคำตอบ' : 'กรุณากรอกช่องนี้';
+      if (el.type === 'checkbox') return T('กรุณาทำเครื่องหมายในช่องนี้');
+      if (el.type === 'file') return T('กรุณาเลือกไฟล์');
+      return el.type === 'radio' || el.tagName === 'SELECT' ? T('กรุณาเลือกคำตอบ') : T('กรุณากรอกช่องนี้');
     }
-    if (v.typeMismatch) return el.type === 'email' ? 'รูปแบบอีเมลไม่ถูกต้อง' : 'รูปแบบลิงก์ไม่ถูกต้อง';
-    if (v.rangeUnderflow) return `ค่าต้องไม่น้อยกว่า ${el.min}`;
-    if (v.rangeOverflow) return `ค่าต้องไม่เกิน ${el.max}`;
-    if (v.tooShort) return `ต้องยาวอย่างน้อย ${el.minLength} ตัวอักษร`;
-    return el.title || 'ข้อมูลไม่ถูกต้อง';
+    if (v.typeMismatch) return el.type === 'email' ? T('รูปแบบอีเมลไม่ถูกต้อง') : T('รูปแบบลิงก์ไม่ถูกต้อง');
+    if (v.rangeUnderflow) return T('ค่าต้องไม่น้อยกว่า {n}', { n: el.min });
+    if (v.rangeOverflow) return T('ค่าต้องไม่เกิน {n}', { n: el.max });
+    if (v.tooShort) return T('ต้องยาวอย่างน้อย {n} ตัวอักษร', { n: el.minLength });
+    return el.title || T('ข้อมูลไม่ถูกต้อง');
   };
   const clearBad = (el) => {
     const group = el.type === 'radio' && el.form ? [...el.form.querySelectorAll(`input[type=radio][name="${CSS.escape(el.name)}"]`)] : [el];
@@ -89,7 +93,7 @@
       firstBad = el;
       setTimeout(() => {
         const t = firstBad; firstBad = null;
-        if (t.checkVisibility && !t.checkVisibility()) { appAlert(`ยังกรอกข้อมูลไม่ครบ: ${badText(t)}`); return; }
+        if (t.checkVisibility && !t.checkVisibility()) { appAlert(T('ยังกรอกข้อมูลไม่ครบ: {text}', { text: badText(t) })); return; }
         t.focus({ preventScroll: true });
         t.scrollIntoView({ block: 'center', behavior: 'smooth' });
       });
@@ -159,12 +163,12 @@
         swapAround(main, other.closest('main'), form, other);
         history.replaceState(null, '', url);
         main.removeAttribute('aria-busy');
-        say.textContent = ''; setTimeout(() => { say.textContent = 'อัปเดตผลการค้นหาแล้ว'; }, 50);
+        say.textContent = ''; setTimeout(() => { say.textContent = T('อัปเดตผลการค้นหาแล้ว'); }, 50);
       } catch (err) {
         if (err.name === 'AbortError') return;
         main.removeAttribute('aria-busy');
         last = null;
-        toast('โหลดผลไม่สำเร็จ ลองใหม่อีกครั้ง');
+        toast(T('โหลดผลไม่สำเร็จ ลองใหม่อีกครั้ง'));
       }
     };
     form.addEventListener('input', (e) => {
@@ -232,13 +236,14 @@
     const out = document.getElementById('code_info');
     const check = async () => {
       const v = code.value.trim();
-      if (!/^\d{9}$/.test(v)) { out.textContent = 'รหัสนักศึกษา 9 หลัก'; out.className = 'form-text'; return; }
+      if (!/^\d{9}$/.test(v)) { out.textContent = T('รหัสนักศึกษา 9 หลัก'); out.className = 'form-text'; return; }
       const r = await fetch(`/api/parse-code?code=${v}`);
       const d = await r.json();
-      if (!d.ok) { out.textContent = 'รูปแบบไม่ถูกต้อง'; return; }
-      const type = { SCI: 'นักศึกษาคณะวิทยาศาสตร์ฯ', OTHER_MRU: 'นักศึกษา มรย. ต่างคณะ' }[d.account_type];
+      if (!d.ok) { out.textContent = T('รูปแบบไม่ถูกต้อง'); return; }
+      const type = { SCI: T('นักศึกษาคณะวิทยาศาสตร์ฯ'), OTHER_MRU: T('นักศึกษา มรย. ต่างคณะ') }[d.account_type];
       out.className = 'form-text text-success';
-      out.textContent = `${type}${d.program ? ' · ' + d.program : ''}${d.year_level ? ' · ชั้นปี ' + d.year_level : ''} · ปีเข้า ${d.admit_year}${d.needs_review ? ' (รอผู้ดูแลตรวจสาขา)' : ''}`;
+      const parts = [type, d.program, d.year_level && T('ชั้นปี {n}', { n: d.year_level }), T('ปีเข้า {n}', { n: d.admit_year })];
+      out.textContent = parts.filter(Boolean).join(' · ') + (d.needs_review ? ` ${T('(รอผู้ดูแลตรวจสาขา)')}` : '');
     };
     code.addEventListener('input', check);
     check();
@@ -358,7 +363,7 @@
     });
   }
 
-  // ---------- ปรับขนาดตัวอักษร + เปลี่ยนภาษา (จำค่าไว้ใน localStorage) ----------
+  // ---------- ปรับขนาดตัวอักษร (จำใน localStorage) + เปลี่ยนภาษา (จำใน cookie ให้เซิร์ฟเวอร์ส่งหน้าตามภาษาที่เลือก) ----------
   const root = document.documentElement;
   const store = {
     get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
@@ -370,42 +375,25 @@
     document.querySelectorAll('button[data-fs]').forEach((b) => b.classList.toggle('active', b.dataset.fs === fs));
   }
 
-  // คำแปลอังกฤษของข้อความโครงหน้าเว็บ (ข้อความไทยอยู่ใน HTML อยู่แล้ว) เนื้อหาจากฐานข้อมูลไม่ถูกแปล
-  const EN = {
-    'brand': 'Science Student Club',
-    'nav.home': 'Home', 'nav.equipment': 'Equipment', 'nav.org': 'Organization', 'nav.help': 'Help', 'nav.login': 'Sign in',
-    'svc.register': 'Register', 'svc.shop': 'Shop', 'svc.borrow': 'Borrow & Return', 'svc.order': 'Order',
-    'svc.faq': 'FAQ', 'svc.recruit': 'Committee Recruitment', 'svc.activity': 'Activities', 'svc.team': 'Join Staff Team', 'svc.ticket': 'Requests',
-    'svc.rooms': 'Room Booking',
-    'home.news': 'News & Announcements', 'home.all': 'View all', 'home.latest': 'Latest', 'home.notice': 'Announcements',
-    'home.services': 'Services', 'home.open': 'Now Open for Applications',
-    'foot.address': 'Yala Rajabhat University, 133 Thetsaban 3 Road, Sateng, Mueang, Yala 95000',
-    'foot.about': 'About the System', 'foot.about1': 'About STA-SCMS', 'foot.about2': 'User Guide', 'foot.about3': 'Privacy Policy',
-    'foot.uni': 'University Services', 'foot.uni1': 'University Website', 'foot.uni2': 'Education Service System',
-    'foot.uni3': 'Academic Resources Office', 'foot.uni4': 'Student Development Division',
-    'foot.club': 'Club Services', 'foot.faculty': 'Faculty',
-    'foot.copy2': '© Student Club, Faculty of Science Technology and Agriculture, Yala Rajabhat University',
-    'foot.copy': 'Student Club Management System, Faculty of Science Technology and Agriculture, Yala Rajabhat University',
-    'soon.text': 'This service is being prepared and will be available soon.', 'soon.back': 'Back to Home',
-  };
-
-  function applyLang(lang) {
-    root.lang = lang;
-    document.querySelectorAll('[data-i18n]').forEach((el) => {
-      if (el.dataset.th === undefined) el.dataset.th = el.textContent;
-      el.textContent = lang === 'en' && EN[el.dataset.i18n] ? EN[el.dataset.i18n] : el.dataset.th;
-    });
-    document.querySelectorAll('button[data-lang]').forEach((b) => b.classList.toggle('active', b.dataset.lang === lang));
+  const savedLang = () => (/(?:^|;\s*)sta-lang=en(?:;|$)/.test(document.cookie) ? 'en' : 'th');
+  async function changeLang(lang) {
+    if (lang === root.lang) return;
+    if (isDirty(document.createElement('form')) && !await appConfirm(T('เปลี่ยนภาษา? ข้อมูลที่กรอกค้างไว้จะหาย'), { ok: T('เปลี่ยนภาษา') })) return;
+    document.cookie = `sta-lang=${lang};path=/;max-age=31536000;SameSite=Lax`;
+    location.replace(location.pathname + location.search);
   }
+  // กลับมาด้วยปุ่มย้อนกลับหลังเปลี่ยนภาษา: หน้าที่เบราว์เซอร์จำไว้ยังเป็นภาษาเดิม
+  window.addEventListener('pageshow', (e) => {
+    if (e.persisted && document.querySelector('button[data-lang]') && savedLang() !== root.lang) location.reload();
+  });
 
   applyFontSize(store.get('sta-fs') || 'm');
-  applyLang(store.get('sta-lang') === 'en' ? 'en' : 'th');
 
   document.addEventListener('click', (e) => {
     const fsBtn = e.target.closest('button[data-fs]');
     if (fsBtn) { store.set('sta-fs', fsBtn.dataset.fs); applyFontSize(fsBtn.dataset.fs); return; }
     const langBtn = e.target.closest('button[data-lang]');
-    if (langBtn) { store.set('sta-lang', langBtn.dataset.lang); applyLang(langBtn.dataset.lang); }
+    if (langBtn) changeLang(langBtn.dataset.lang);
   });
 
   // แถบลอยริมซ้าย: บนจอแคบกดเพื่อกาง กดที่อื่นหรือ Esc เพื่อพับ
@@ -478,6 +466,33 @@
     window.addEventListener('pagehide', () => { try { sessionStorage.setItem('sta-side', sideNav.scrollTop); } catch (e) { /* โหมดส่วนตัว */ } });
   }
 
+  // ---------- กล่องแจ้งเตือนที่ไอคอนกระดิ่ง: ดึงรายการใหม่ทุกครั้งที่เปิด ----------
+  const showUnread = (n) => document.querySelectorAll('[data-unread]').forEach((b) => { b.textContent = n; b.hidden = !n; });
+  const notePanel = document.getElementById('notePanel');
+  if (notePanel && !('popover' in HTMLElement.prototype)) {
+    document.querySelectorAll('.bell-btn').forEach((b) => b.addEventListener('click', () => { location.href = notePanel.dataset.all; }));
+  } else if (notePanel) {
+    const box = notePanel.querySelector('[data-note-body]'); const readBtn = notePanel.querySelector('[data-note-read]');
+    const load = async () => {
+      box.setAttribute('aria-busy', 'true');
+      try {
+        const r = await fetch(notePanel.dataset.src, { credentials: 'same-origin' });
+        if (r.redirected) { location.reload(); return; } // หมดเวลาเข้าสู่ระบบ
+        if (!r.ok) throw new Error(r.status);
+        box.innerHTML = await r.text();
+        const n = Number(box.querySelector('[data-unread-now]').dataset.unreadNow);
+        showUnread(n); readBtn.hidden = !n;
+      } catch (e) { box.innerHTML = '<p class="dash-none mb-0"></p>'; box.firstChild.textContent = T('โหลดแจ้งเตือนไม่สำเร็จ ลองใหม่อีกครั้ง'); }
+      box.removeAttribute('aria-busy');
+    };
+    notePanel.addEventListener('beforetoggle', (e) => { if (e.newState === 'open') load(); });
+    readBtn.addEventListener('click', async () => {
+      readBtn.disabled = true;
+      try { await fetch(notePanel.dataset.all, { method: 'POST', credentials: 'same-origin', redirect: 'manual', headers: { 'X-CSRFToken': csrf } }); } catch (e) { /* โหลดใหม่ด้านล่างจะแจ้งเอง */ }
+      await load(); readBtn.disabled = false;
+    });
+  }
+
   // ---------- บอกระบบว่ายังใช้งานอยู่ (เฉพาะตอนที่แท็บเปิดให้เห็น) และอัปเดตตัวเลขแจ้งเตือนที่กระดิ่ง ----------
   if (document.body.hasAttribute('data-online')) {
     const PING_MS = 180000;
@@ -489,8 +504,8 @@
         const r = await fetch('/api/ping', { method: 'POST', credentials: 'same-origin', headers: { 'X-CSRFToken': csrf } });
         if (r.status === 401) { clearInterval(timer); return; }
         const d = await r.json();
-        document.querySelectorAll('[data-unread]').forEach((b) => { b.textContent = d.unread; b.hidden = !d.unread; });
-        if (d.unread > unread) { toast('มีการแจ้งเตือนใหม่'); document.querySelector('.bi-bell')?.classList.add('is-ringing'); }
+        showUnread(d.unread);
+        if (d.unread > unread) { toast(T('มีการแจ้งเตือนใหม่')); document.querySelectorAll('.bell-btn .bi-bell').forEach((b) => b.classList.add('is-ringing')); }
         unread = d.unread;
       } catch (e) { /* เครือข่ายหลุดชั่วคราว รอบหน้าลองใหม่ */ }
     };
@@ -530,8 +545,8 @@
     e.preventDefault();
     var reg = a.dataset.gate === 'register';
     go.href = a.getAttribute('href');
-    go.textContent = reg ? 'ใช่ ไปหน้าสมัครสมาชิก' : 'ใช่ ไปหน้าเข้าสู่ระบบ';
-    verb.textContent = reg ? 'สมัครสมาชิก' : 'เข้าสู่ระบบ';
+    go.textContent = window.staText(reg ? 'ใช่ ไปหน้าสมัครสมาชิก' : 'ใช่ ไปหน้าเข้าสู่ระบบ');
+    verb.textContent = reg ? verb.dataset.register : verb.dataset.login;
     modal.show();
   });
 })();
@@ -543,6 +558,6 @@ document.addEventListener('click', function (e) {
   var el = document.querySelector(btn.dataset.copy);
   if (!el || !navigator.clipboard) return;
   navigator.clipboard.writeText(el.textContent.trim()).then(function () {
-    if (window.appToast) window.appToast('คัดลอกแล้ว');
+    if (window.appToast) window.appToast(window.staText('คัดลอกแล้ว'));
   });
 });

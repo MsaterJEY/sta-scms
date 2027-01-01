@@ -16,6 +16,9 @@
       <select class="form-select mb-2" name="category_id">{% for c in cats %}<option value="{{ c.id }}" {% if edit and edit.category_id == c.id %}selected{% endif %}>{{ c.name }}</option>{% endfor %}</select>
       <input class="form-control mb-2" name="question" placeholder="คำถาม" required value="{{ edit.question if edit else '' }}">
       <textarea class="form-control mb-2" name="answer" rows="5" placeholder="คำตอบ" required>{{ edit.answer if edit else '' }}</textarea>
+      <details class="en-fields mb-2" {% if edit and (edit.question_en or edit.answer_en) %}open{% endif %}><summary>ภาษาอังกฤษ (ไม่บังคับ)</summary>
+        <input class="form-control my-2" name="question_en" lang="en" placeholder="คำถามภาษาอังกฤษ" aria-label="คำถามภาษาอังกฤษ" value="{{ edit.question_en or '' if edit else '' }}">
+        <textarea class="form-control" name="answer_en" rows="4" lang="en" placeholder="คำตอบภาษาอังกฤษ" aria-label="คำตอบภาษาอังกฤษ">{{ edit.answer_en or '' if edit else '' }}</textarea></details>
       <div class="row g-2 mb-2"><div class="col-6"><input class="form-control" type="number" name="order" placeholder="ลำดับ" value="{{ edit.order if edit else 0 }}"></div>
         <div class="col-6 form-check d-flex align-items-center gap-2 ps-4"><input class="form-check-input" type="checkbox" name="published" id="pub" {% if not edit or edit.status == 'PUBLISHED' %}checked{% endif %}><label class="form-check-label" for="pub">เผยแพร่</label></div></div>
       <button class="btn btn-sta">บันทึก</button>{% if edit %} <a class="btn btn-link" href="{{ url_for('announcements.faq_manage') }}">ยกเลิก</a>{% endif %}</form></div></div>

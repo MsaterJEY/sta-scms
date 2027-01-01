@@ -1,48 +1,48 @@
 {% extends "base.html" %}
 {% import "macros.html" as m with context %}
 {% import "calendar/_parts.html" as c with context %}
-{% block title %}ปฏิทินกิจกรรม{% endblock %}
+{% block title %}{{ _('ปฏิทินกิจกรรม') }}{% endblock %}
 
 {% block content %}
-{% call m.page_header('ปฏิทินกิจกรรม', 'วันหยุดตามปฏิทินไทยและกิจกรรมของสโมสร') %}
+{% call m.page_header(_('ปฏิทินกิจกรรม'), _('วันหยุดตามปฏิทินไทยและกิจกรรมของสโมสร')) %}
 {% if manage %}<button type="button" class="btn btn-sta btn-pill" data-cal-add><i class="bi bi-plus-lg me-1"></i>เพิ่มรายการ</button>{% endif %}
 {% endcall %}
 
 <div class="cal-bar">
   <div class="cal-nav">
-    <a class="btn btn-light" href="{{ url_for('calendar.index', y=prev.year, m=prev.month, view='list' if view == 'list' else None) }}" aria-label="เดือนก่อนหน้า"><i class="bi bi-chevron-left"></i></a>
-    <h2 class="cal-title">{{ MONTHS[month] }} {{ year + 543 }}</h2>
-    <a class="btn btn-light" href="{{ url_for('calendar.index', y=next.year, m=next.month, view='list' if view == 'list' else None) }}" aria-label="เดือนถัดไป"><i class="bi bi-chevron-right"></i></a>
-    {% if (year, month) != (today.year, today.month) %}<a class="btn btn-light btn-sm" href="{{ url_for('calendar.index', view='list' if view == 'list' else None) }}">วันนี้</a>{% endif %}
+    <a class="btn btn-light" href="{{ url_for('calendar.index', y=prev.year, m=prev.month, view='list' if view == 'list' else None) }}" aria-label="{{ _('เดือนก่อนหน้า') }}"><i class="bi bi-chevron-left"></i></a>
+    <h2 class="cal-title">{{ MONTHS[month] }} {{ year_label(year) }}</h2>
+    <a class="btn btn-light" href="{{ url_for('calendar.index', y=next.year, m=next.month, view='list' if view == 'list' else None) }}" aria-label="{{ _('เดือนถัดไป') }}"><i class="bi bi-chevron-right"></i></a>
+    {% if (year, month) != (today.year, today.month) %}<a class="btn btn-light btn-sm" href="{{ url_for('calendar.index', view='list' if view == 'list' else None) }}">{{ _('วันนี้') }}</a>{% endif %}
   </div>
-  <div class="cal-switch" role="group" aria-label="รูปแบบการแสดงผล">
+  <div class="cal-switch" role="group" aria-label="{{ _('รูปแบบการแสดงผล') }}">
     {% for k, icon, label in [('month', 'calendar3', 'ตารางเดือน'), ('list', 'list-ul', 'กำลังจะมาถึง')] %}
-    <button type="button" data-cal-view="{{ k }}" aria-pressed="{{ 'true' if view == k else 'false' }}"><i class="bi bi-{{ icon }}"></i> {{ label }}</button>{% endfor %}
+    <button type="button" data-cal-view="{{ k }}" aria-pressed="{{ 'true' if view == k else 'false' }}"><i class="bi bi-{{ icon }}"></i> {{ _(label) }}</button>{% endfor %}
   </div>
 </div>
 
-<section data-cal-pane="month" {% if view != 'month' %}hidden{% endif %} aria-label="ตารางเดือน">
+<section data-cal-pane="month" {% if view != 'month' %}hidden{% endif %} aria-label="{{ _('ตารางเดือน') }}">
   {{ c.grid(weeks, month) }}
 </section>
 
-<section data-cal-pane="list" {% if view != 'list' %}hidden{% endif %} aria-label="รายการที่กำลังจะมาถึง">
+<section data-cal-pane="list" {% if view != 'list' %}hidden{% endif %} aria-label="{{ _('รายการที่กำลังจะมาถึง') }}">
   <div class="agenda">
     {% for (y, mo), days in agenda.items() %}
-    <h3 class="agenda-month">{{ MONTHS[mo] }} {{ y + 543 }}</h3>
+    <h3 class="agenda-month">{{ MONTHS[mo] }} {{ year_label(y) }}</h3>
     {% for d, rows in days %}
     <div class="agenda-day{{ ' today' if d == today }}">
-      <div class="agenda-date"><span>{{ WEEKDAYS[(d.weekday() + 1) % 7] }}</span><b>{{ d.day }}</b></div>
+      <div class="agenda-date"><span>{{ _(WEEKDAYS[(d.weekday() + 1) % 7]) }}</span><b>{{ d.day }}</b></div>
       <div class="agenda-items">{% for x in rows %}{{ c.chip(x) }}{% endfor %}</div>
     </div>{% endfor %}
-    {% else %}{{ m.empty('ยังไม่มีรายการในช่วงนี้') }}{% endfor %}
+    {% else %}{{ m.empty(_('ยังไม่มีรายการในช่วงนี้')) }}{% endfor %}
   </div>
-  <p class="small text-secondary text-center mt-3 mb-0">แสดงถึงวันที่ {{ list_end.day }} {{ MONTHS[list_end.month] }} {{ list_end.year + 543 }}</p>
+  <p class="small text-secondary text-center mt-3 mb-0">{{ _('แสดงถึงวันที่ {date}', date=list_end.day ~ ' ' ~ MONTHS[list_end.month] ~ ' ' ~ year_label(list_end.year)) }}</p>
 </section>
 
 <div class="cal-legend">
-  <span class="k-holiday">วันหยุด</span><span class="k-team">กิจกรรมที่รับทีมงาน</span><span class="k-event">กิจกรรมอื่นของสโมสร</span>
+  <span class="k-holiday">{{ _('วันหยุด') }}</span><span class="k-team">{{ _('กิจกรรมที่รับทีมงาน') }}</span><span class="k-event">{{ _('กิจกรรมอื่นของสโมสร') }}</span>
 </div>
-{% if lunar_missing %}<p class="small text-secondary mt-2 mb-0"><i class="bi bi-info-circle me-1"></i>ปี {{ year + 543 }} ยังไม่มีวันพระใหญ่ (มาฆบูชา วิสาขบูชา อาสาฬหบูชา เข้าพรรษา) เพราะต้องรอประกาศทางการ</p>{% endif %}
+{% if lunar_missing %}<p class="small text-secondary mt-2 mb-0"><i class="bi bi-info-circle me-1"></i>{{ _('ปี {year} ยังไม่มีวันพระใหญ่ (มาฆบูชา วิสาขบูชา อาสาฬหบูชา เข้าพรรษา) เพราะต้องรอประกาศทางการ', year=year_label(year)) }}</p>{% endif %}
 
 {{ c.day_dialog(manage, year, month) }}
 
@@ -52,6 +52,7 @@
     <input type="hidden" name="id" value="{{ e.id or '' }}"><input type="hidden" name="view" value="{{ view }}">
     <h1 class="dlg-title" id="calFormTitle">{{ 'แก้ไขรายการ' if edit else 'เพิ่มรายการในปฏิทิน' }}</h1>
     <div class="dlg-field"><label class="form-label" for="ceTitle">ชื่อรายการ</label><input class="form-control" id="ceTitle" name="title" maxlength="150" value="{{ e.title or '' }}" required autofocus></div>
+    <div class="dlg-field"><label class="form-label" for="ceTitleEn">ชื่อภาษาอังกฤษ (ไม่บังคับ)</label><input class="form-control" id="ceTitleEn" name="title_en" maxlength="150" lang="en" value="{{ e.title_en or '' }}"></div>
     <div class="dlg-field choice-row">{% for k, l in KINDS.items() %}<label class="choice"><input type="radio" name="kind" value="{{ k }}" {% if (e.kind or 'EVENT') == k %}checked{% endif %}><span>{{ l }}</span></label>{% endfor %}</div>
     <div class="row g-2 dlg-field">
       <div class="col-6"><label class="form-label" for="ceStart">วันที่เริ่ม</label><input class="form-control" type="date" id="ceStart" name="start_date" value="{{ e.start_date or '' }}" required></div>

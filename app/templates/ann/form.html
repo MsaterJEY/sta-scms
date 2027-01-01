@@ -17,6 +17,10 @@
       {% for k, l in [('ALL','ผู้ใช้ที่ลงทะเบียนทุกคน'),('SCI','เฉพาะนักศึกษาคณะวิทย์ฯ'),('NONE','ไม่แจ้งเตือน')] %}<option value="{{ k }}" {% if a and a.target_group == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
   </div>
   <label class="form-label">เนื้อหา</label><textarea class="form-control mb-2" name="body" rows="12">{{ a.body if a else '' }}</textarea>
+  <details class="en-fields mb-2" {% if a and (a.title_en or a.body_en) %}open{% endif %}><summary>ภาษาอังกฤษ (ไม่บังคับ)</summary>
+    <p class="form-text">แสดงเมื่อผู้อ่านเลือก EN ถ้าเว้นว่างจะแสดงภาษาไทย</p>
+    <label class="form-label" for="aTitleEn">หัวข้อภาษาอังกฤษ</label><input class="form-control mb-2" id="aTitleEn" name="title_en" lang="en" value="{{ a.title_en or '' if a else '' }}">
+    <label class="form-label" for="aBodyEn">เนื้อหาภาษาอังกฤษ</label><textarea class="form-control" id="aBodyEn" name="body_en" rows="8" lang="en">{{ a.body_en or '' if a else '' }}</textarea></details>
   <label class="form-label">ภาพปก</label><input class="form-control mb-2" type="file" name="cover" accept="image/*">
   {% if a and a.cover_path %}<img src="{{ url_for('announcements.cover', aid=a.id) }}" class="img-fluid rounded mb-2" style="max-height:160px" alt="">{% endif %}
   {% if not draft_only %}<div class="form-check mb-3"><input class="form-check-input" type="checkbox" name="is_pinned" id="pin" {% if a and a.is_pinned %}checked{% endif %}><label class="form-check-label" for="pin">ปักหมุด</label></div>{% endif %}

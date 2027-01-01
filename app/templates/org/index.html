@@ -1,21 +1,21 @@
 {% extends "base.html" %}
 {% import "macros.html" as m with context %}
-{% block title %}โครงสร้างองค์กร{% endblock %}
+{% block title %}{{ _('โครงสร้างองค์กร') }}{% endblock %}
 
 {% macro person(p, big=False) %}
 <div class="org-card {{ 'org-card-lg' if big }}">
-  <div class="org-photo">{% if p.photo %}<img src="{{ p.photo }}" alt="รูป {{ p.full_name }}" loading="lazy">{% else %}<i class="bi bi-person"></i>{% endif %}</div>
+  <div class="org-photo">{% if p.photo %}<img src="{{ p.photo }}" alt="{{ _('รูป {name}', name=p.full_name) }}" loading="lazy">{% else %}<i class="bi bi-person"></i>{% endif %}</div>
   <div class="org-name">{{ p.full_name }}</div>
-  <div class="org-pos">{{ p.position_name }}</div>
-  {% if p.program_name %}<div class="org-meta">สาขา{{ p.program_name }}</div>{% endif %}
-  {% if p.student_code %}<div class="org-meta">รหัสนักศึกษา {{ p.student_code }}</div>{% endif %}
+  <div class="org-pos">{{ _(p.position_name) }}</div>
+  {% if p.program_name %}<div class="org-meta">{{ _('สาขา{name}', name=_(p.program_name)) }}</div>{% endif %}
+  {% if p.student_code %}<div class="org-meta">{{ _('รหัสนักศึกษา {code}', code=p.student_code) }}</div>{% endif %}
 </div>
 {% endmacro %}
 
 {# กล่องตำแหน่งในผัง: ชื่อตำแหน่ง + ผู้ดำรงตำแหน่ง (ถ้าใส่รายชื่อไว้) #}
 {% macro box(n, cls='') %}
 <div class="oc-box {{ cls }}">
-  <div class="oc-pos">{{ n.name }}</div>
+  <div class="oc-pos">{{ _(n.name) }}</div>
   {% for p in n.members %}
   <div class="oc-person"><span class="oc-avatar">{% if p.photo %}<img src="{{ p.photo }}" alt="" loading="lazy">{% else %}<i class="bi bi-person"></i>{% endif %}</span><span>{{ p.full_name }}</span></div>
   {% endfor %}
@@ -31,24 +31,24 @@
 {% endmacro %}
 
 {% block content %}
-{% call m.page_header('โครงสร้างองค์กร', 'สโมสรนักศึกษาคณะวิทยาศาสตร์ เทคโนโลยีและการเกษตร · ปีการศึกษา ' ~ year) %}
-<form><select class="form-select form-select-sm" name="year" aria-label="ปีการศึกษา" onchange="this.form.submit()">{% for y in years %}<option value="{{ y }}" {% if y == year %}selected{% endif %}>{{ y }}</option>{% endfor %}</select></form>
-{% if can_manage %}<a class="btn btn-sm btn-sta" href="{{ url_for('org.manage', year=year) }}"><i class="bi bi-pencil"></i> ใส่ข้อมูล</a>{% endif %}
+{% call m.page_header(_('โครงสร้างองค์กร'), _('{site} · ปีการศึกษา {year}', site=_(SITE_NAME), year=academic_year(year))) %}
+<form><select class="form-select form-select-sm" name="year" aria-label="{{ _('ปีการศึกษา') }}" onchange="this.form.submit()">{% for y in years %}<option value="{{ y }}" {% if y == year %}selected{% endif %}>{{ academic_year(y) }}</option>{% endfor %}</select></form>
+{% if can_manage %}<a class="btn btn-sm btn-sta" href="{{ url_for('org.manage', year=year) }}"><i class="bi bi-pencil"></i> {{ _('ใส่ข้อมูล') }}</a>{% endif %}
 {% endcall %}
 
 {% if chart_img %}
 <section class="org-section">
-  <h2 class="org-title">ผังโครงสร้างสโมสรนักศึกษา</h2>
+  <h2 class="org-title">{{ _('ผังโครงสร้างสโมสรนักศึกษา') }}</h2>
   <figure class="org-chart">
-    <a href="{{ chart_img.url }}" target="_blank" title="เปิดรูปขนาดเต็ม"><img src="{{ chart_img.url }}" alt="{{ chart_img.caption or 'ผังโครงสร้างสโมสรนักศึกษา ปีการศึกษา ' ~ year }}"></a>
-    <figcaption>{% if chart_img.caption %}{{ chart_img.caption }} · {% endif %}<a href="{{ chart_img.url }}" target="_blank"><i class="bi bi-arrows-fullscreen"></i> เปิดรูปขนาดเต็ม</a></figcaption>
+    <a href="{{ chart_img.url }}" target="_blank" title="{{ _('เปิดรูปขนาดเต็ม') }}"><img src="{{ chart_img.url }}" alt="{{ chart_img.caption or _('ผังโครงสร้างสโมสรนักศึกษา ปีการศึกษา {year}', year=academic_year(year)) }}"></a>
+    <figcaption>{% if chart_img.caption %}{{ chart_img.caption }} · {% endif %}<a href="{{ chart_img.url }}" target="_blank"><i class="bi bi-arrows-fullscreen"></i> {{ _('เปิดรูปขนาดเต็ม') }}</a></figcaption>
   </figure>
 </section>
 {% endif %}
 {% if tree %}
 <section class="org-section">
-  <h2 class="org-title">ผังโครงสร้างบอร์ดบริหาร ปีการศึกษา {{ year }}</h2>
-  <div class="oc" role="img" aria-label="ผังโครงสร้างบอร์ดบริหาร: {{ tree.root.name }} มีตำแหน่งขึ้นตรง {{ tree.aides|length + tree.columns|length }} ตำแหน่ง">
+  <h2 class="org-title">{{ _('ผังโครงสร้างบอร์ดบริหาร ปีการศึกษา {year}', year=academic_year(year)) }}</h2>
+  <div class="oc" role="img" aria-label="{{ _('ผังโครงสร้างบอร์ดบริหาร: {name} มีตำแหน่งขึ้นตรง {n} ตำแหน่ง', name=_(tree.root.name), n=tree.aides|length + tree.columns|length) }}">
     <div class="oc-top">{{ box(tree.root, 'oc-root') }}</div>
     {% if tree.aides %}
     <div class="oc-aides">{% for n in tree.aides %}{{ box(n, 'oc-aide') }}{% endfor %}</div>
@@ -64,30 +64,30 @@
 </section>
 {% endif %}
 {% if not total %}
-<div class="panel text-center">{{ m.empty('ยังไม่มีข้อมูลรายชื่อของปีการศึกษา ' ~ year) }}</div>
+<div class="panel text-center">{{ m.empty(_('ยังไม่มีข้อมูลรายชื่อของปีการศึกษา {year}', year=academic_year(year))) }}</div>
 {% else %}
-<h2 class="org-title mt-5">รายชื่อและรายละเอียด</h2>
+<h2 class="org-title mt-5">{{ _('รายชื่อและรายละเอียด') }}</h2>
 {% if advisors %}
-<section class="org-section"><h2 class="org-title">อาจารย์ที่ปรึกษา</h2>
+<section class="org-section"><h2 class="org-title">{{ _('อาจารย์ที่ปรึกษา') }}</h2>
   <div class="org-grid org-grid-center">{% for p in advisors %}{{ person(p) }}{% endfor %}</div></section>
 {% endif %}
 {% if top %}
-<section class="org-section"><h2 class="org-title">คณะกรรมการบริหารสโมสร</h2>
+<section class="org-section"><h2 class="org-title">{{ _('คณะกรรมการบริหารสโมสร') }}</h2>
   <div class="org-grid org-grid-center">{{ person(top[0], big=True) }}</div>
   {% if top[1:] %}<div class="org-grid org-grid-center mt-3">{% for p in top[1:] %}{{ person(p) }}{% endfor %}</div>{% endif %}
 </section>
 {% endif %}
 {% for g in groups %}
-<section class="org-section"><h2 class="org-title">{{ g.name }}</h2>
+<section class="org-section"><h2 class="org-title">{{ _(g.name) }}</h2>
   {% if g.board %}<div class="org-grid">{% for p in g.board %}{{ person(p) }}{% endfor %}</div>{% endif %}
   {% for label, members in g.others %}
-  <h3 class="org-subtitle">{{ label }}</h3>
+  <h3 class="org-subtitle">{{ _(label) }}</h3>
   <div class="org-grid">{% for p in members %}{{ person(p) }}{% endfor %}</div>
   {% endfor %}
 </section>
 {% endfor %}
 {% if loose %}
-<section class="org-section"><h2 class="org-title">กรรมการและอนุกรรมการ</h2>
+<section class="org-section"><h2 class="org-title">{{ _('กรรมการและอนุกรรมการ') }}</h2>
   <div class="org-grid">{% for p in loose %}{{ person(p) }}{% endfor %}</div></section>
 {% endif %}
 {% endif %}

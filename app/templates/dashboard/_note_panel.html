@@ -1,0 +1,9 @@
+{% import "macros.html" as m with context %}
+{# เนื้อในกล่องแจ้งเตือนที่ไอคอนกระดิ่ง: เฉพาะ 7 วันล่าสุด ที่เก่ากว่านั้นดูที่หน้าแจ้งเตือนทั้งหมด #}
+<ul class="dash-list" data-unread-now="{{ unread }}">
+  {% for n in items %}
+  <li><a {% if not n.is_read %}class="is-new"{% endif %} href="{{ url_for('dashboard.open_notification', nid=n.id) }}">{{ m.note_ico(n.link) }}
+    <span class="dash-list-text"><b>{{ n.title }}</b>{% if n.body %}<small class="note-body">{{ n.body }}</small>{% endif %}<small>{{ n.created_at|thaidate }}</small></span>{% if not n.is_read %}<span class="dash-new">{{ _('ใหม่') }}</span>{% endif %}</a></li>
+  {% else %}<li class="dash-none"><i class="bi bi-bell-slash"></i>{{ _('ไม่มีแจ้งเตือนใน 7 วันที่ผ่านมา') }}</li>{% endfor %}
+</ul>
+{% if older_unread %}<p class="note-older">{{ _('มีที่ยังไม่อ่านเก่ากว่า 7 วันอีก {n} รายการ', n=older_unread) }}</p>{% endif %}

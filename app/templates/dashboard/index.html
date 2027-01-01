@@ -6,10 +6,6 @@
 {% macro tile(url, icon, tone, label, hint='') %}
 <a class="dash-tile" href="{{ url }}">{{ ico(icon, tone) }}<span class="dash-tile-text"><b>{{ label }}</b>{% if hint %}<small>{{ hint }}</small>{% endif %}</span></a>
 {% endmacro %}
-{% macro note_ico(link) %}{% set l = link or '' %}
-{%- if l.startswith('/equipment') %}{{ ico('box-seam', 'green') }}{% elif l.startswith('/team') %}{{ ico('people', 'blue') }}
-{%- elif l.startswith('/tickets') %}{{ ico('chat-left-text', 'coral') }}{% elif l.startswith('/join') %}{{ ico('person-badge', 'purple') }}
-{%- else %}{{ ico('bell', 'gold') }}{% endif %}{% endmacro %}
 
 {% block content %}
 <section class="dash-hello">
@@ -81,7 +77,7 @@
     <header><h2 id="h-note"><i class="bi bi-bell"></i>แจ้งเตือนล่าสุด</h2><a href="{{ url_for('dashboard.notifications') }}">ดูทั้งหมด</a></header>
     <ul class="dash-list">
       {% for n in notes %}
-      <li><a {% if not n.is_read %}class="is-new"{% endif %} href="{{ url_for('dashboard.open_notification', nid=n.id) }}">{{ note_ico(n.link) }}
+      <li><a {% if not n.is_read %}class="is-new"{% endif %} href="{{ url_for('dashboard.open_notification', nid=n.id) }}">{{ m.note_ico(n.link) }}
         <span class="dash-list-text"><b>{{ n.title }}</b><small>{{ n.created_at|thaidate }}</small></span>{% if not n.is_read %}<span class="dash-new">ใหม่</span>{% endif %}</a></li>
       {% else %}<li class="dash-none"><i class="bi bi-bell-slash"></i>ไม่มีแจ้งเตือน</li>{% endfor %}
     </ul>

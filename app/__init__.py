@@ -27,7 +27,7 @@ def create_app(config_object=Config, **overrides):
     csrf.init_app(app)
     init_repo(app)
 
-    from . import exports, presence, rbac, utils
+    from . import exports, i18n, presence, rbac, utils
     from .services import display_name
     from .views import (activities, admin, announcements, auth, calendar, cron, dashboard, documents, equipment,
                         public, recruitment, reports, team, tickets)
@@ -43,8 +43,7 @@ def create_app(config_object=Config, **overrides):
     app.register_blueprint(exports.bp)
     csrf.exempt(cron.bp)
 
-    app.jinja_env.filters["thaidate"] = utils.thai_date
-    app.jinja_env.filters["thaiday"] = lambda v: utils.thai_date(v, with_time=False)
+    i18n.init_app(app)  # รวมตัวกรองวันที่ thaidate / thaiday
     app.jinja_env.filters["inputdt"] = utils.input_dt
     app.jinja_env.filters["uname"] = display_name
     app.jinja_env.filters["extract"] = lambda key, mapping: mapping.get(key, key)

@@ -54,7 +54,8 @@ def form(aid=None):
         abort(403)
     if request.method == "POST":
         f = request.form
-        data = {"title": f.get("title", "").strip(), "body": f.get("body", ""), "category_id": f.get("category_id"),
+        data = {"title": f.get("title", "").strip(), "body": f.get("body", ""),
+                "title_en": f.get("title_en", "").strip(), "body_en": f.get("body_en", "").strip(), "category_id": f.get("category_id"),
                 "is_pinned": bool(f.get("is_pinned")) and not draft_only(), "target_group": f.get("target_group", "ALL")}
         if not data["title"]:
             flash("กรุณาระบุหัวข้อ", "danger")
@@ -175,7 +176,9 @@ def banners():
             except ValueError:
                 dim = 55
             data = {"title": f.get("hero_title", "").strip()[:80], "lead": f.get("hero_lead", "").strip()[:200],
-                    "sub": f.get("hero_sub", "").strip()[:200], "bg_path": old.get("bg_path"),
+                    "sub": f.get("hero_sub", "").strip()[:200],
+                    "title_en": f.get("hero_title_en", "").strip()[:80], "lead_en": f.get("hero_lead_en", "").strip()[:200],
+                    "sub_en": f.get("hero_sub_en", "").strip()[:200], "bg_path": old.get("bg_path"),
                     "bg_dim": dim, **focus_of(f),
                     "updated_by": current_user()["id"], "updated_at": now_iso()}
             fs = request.files.get("hero_bg")
@@ -265,7 +268,8 @@ def faq_manage():
         action = f.get("action")
         if action == "save":
             data = {"category_id": f.get("category_id"), "question": f.get("question", "").strip(),
-                    "answer": f.get("answer", ""), "status": "PUBLISHED" if f.get("published") else "DRAFT",
+                    "answer": f.get("answer", ""), "question_en": f.get("question_en", "").strip(),
+                    "answer_en": f.get("answer_en", "").strip(), "status": "PUBLISHED" if f.get("published") else "DRAFT",
                     "order": int(f.get("order") or 0), "updated_by": current_user()["id"], "updated_at": now_iso()}
             if f.get("faq_id"):
                 repo().update("faqs", f["faq_id"], data)

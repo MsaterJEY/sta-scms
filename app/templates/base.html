@@ -1,35 +1,38 @@
 <!doctype html>
-<html lang="th">
+<html lang="{{ lang }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="csrf-token" content="{{ csrf_token() }}">
   <meta name="max-file-mb" content="{{ config.MAX_FILE_MB }}">
-  <title>{% block title %}หน้าหลัก{% endblock %} | {{ SYSTEM_NAME if site_mode == 'system' else SITE_NAME }}</title>
+  <title>{% block title %}{{ _('หน้าหลัก') }}{% endblock %} | {{ SYSTEM_NAME if site_mode == 'system' else _(SITE_NAME) }}</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
   <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
   <link href="{{ url_for('static', filename='css/app.css') }}" rel="stylesheet">
-  <script>(function(){try{var d=document.documentElement,f=localStorage.getItem('sta-fs'),l=localStorage.getItem('sta-lang');if(f==='s'||f==='l')d.dataset.fs=f;if(l==='en')d.lang=l;}catch(e){}})();</script>
+  <script>(function(){try{var d=document.documentElement,f=localStorage.getItem('sta-fs');if(f==='s'||f==='l')d.dataset.fs=f;}catch(e){}})();</script>
   {% block head %}{% endblock %}
 </head>
 <body {% if me %}data-online{% endif %}>
+{% macro bell() %}
+<button type="button" class="nav-link bell-btn" popovertarget="notePanel" aria-label="{{ _('แจ้งเตือน') }}" title="{{ _('แจ้งเตือน') }}"><i class="bi bi-bell" aria-hidden="true"></i><span class="badge rounded-pill bg-danger" data-unread {% if not unread_count %}hidden{% endif %}>{{ unread_count }}</span></button>
+{% endmacro %}
 {% macro user_menu() %}
 <li class="nav-item dropdown">
   <a class="nav-link dropdown-toggle" href="#" data-bs-toggle="dropdown"><span class="avatar">{% if my_photo %}<img src="{{ my_photo }}" alt="">{% else %}{{ (me.first_name or me.email or '?')[:1]|upper }}{% endif %}</span><span class="user-name">{{ me.first_name or me.email }}</span></a>
   <ul class="dropdown-menu dropdown-menu-end">
-    <li><a class="dropdown-item" href="{{ url_for('dashboard.index') }}"><i class="bi bi-grid me-2"></i>{{ SYSTEM_NAME }}</a></li>
-    <li><a class="dropdown-item" href="{{ url_for('auth.profile') }}"><i class="bi bi-person me-2"></i>ข้อมูลของฉัน</a></li>
-    <li><a class="dropdown-item" href="{{ url_for('auth.change_password') }}"><i class="bi bi-key me-2"></i>เปลี่ยนรหัสผ่าน</a></li>
-    {% if config.LINE_CHANNEL_ACCESS_TOKEN and config.LINE_CHANNEL_SECRET %}<li><a class="dropdown-item" href="{{ url_for('line.settings') }}"><i class="bi bi-line me-2"></i>แจ้งเตือนทาง LINE</a></li>{% endif %}
-    <li><a class="dropdown-item" href="{{ url_for('public.home') }}"><i class="bi bi-globe2 me-2"></i>หน้าเว็บไซต์สโมสร</a></li>
+    <li><a class="dropdown-item" href="{{ url_for('dashboard.index') }}"><i class="bi bi-grid me-2"></i>{{ _('ระบบสโมสร') }}</a></li>
+    <li><a class="dropdown-item" href="{{ url_for('auth.profile') }}"><i class="bi bi-person me-2"></i>{{ _('ข้อมูลของฉัน') }}</a></li>
+    <li><a class="dropdown-item" href="{{ url_for('auth.change_password') }}"><i class="bi bi-key me-2"></i>{{ _('เปลี่ยนรหัสผ่าน') }}</a></li>
+    {% if config.LINE_CHANNEL_ACCESS_TOKEN and config.LINE_CHANNEL_SECRET %}<li><a class="dropdown-item" href="{{ url_for('line.settings') }}"><i class="bi bi-line me-2"></i>{{ _('แจ้งเตือนทาง LINE') }}</a></li>{% endif %}
+    <li><a class="dropdown-item" href="{{ url_for('public.home') }}"><i class="bi bi-globe2 me-2"></i>{{ _('หน้าเว็บไซต์สโมสร') }}</a></li>
     <li><hr class="dropdown-divider"></li>
     <li>
       <form method="post" action="{{ url_for('auth.logout') }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <button class="dropdown-item text-danger"><i class="bi bi-box-arrow-right me-2"></i>ออกจากระบบ</button>
+        <button class="dropdown-item text-danger"><i class="bi bi-box-arrow-right me-2"></i>{{ _('ออกจากระบบ') }}</button>
       </form>
     </li>
   </ul>
@@ -45,7 +48,7 @@
     <a class="navbar-brand brand d-flex align-items-center gap-2" href="{{ url_for('dashboard.index') }}">
       <img src="{{ url_for('static', filename='img/LogoSmo69.png') }}" alt="" width="46" height="46">
       <span class="brand-text">
-        <span class="brand-name">{{ SYSTEM_NAME }}</span>
+        <span class="brand-name">{{ _(SYSTEM_NAME) }}</span>
         <span class="brand-sub">คณะวิทยาศาสตร์ เทคโนโลยีและการเกษตร</span>
         <span class="brand-uni"><span class="sys-badge">STA-SCMS</span> สำหรับทีมงานและผู้ใช้บริการสโมสร</span>
       </span>
@@ -53,11 +56,7 @@
     <ul class="navbar-nav ms-auto align-items-center gap-1">
       <li class="nav-item d-none d-sm-block"><a class="nav-link" href="{{ url_for('public.home') }}" title="ไปหน้าเว็บไซต์สโมสร"><i class="bi bi-globe2"></i><span class="d-none d-md-inline ms-1">หน้าเว็บไซต์สโมสร</span></a></li>
       <li class="nav-item d-none d-lg-block"><span class="nav-sep"></span></li>
-      <li class="nav-item">
-        <a class="nav-link position-relative" href="{{ url_for('dashboard.notifications') }}" aria-label="แจ้งเตือน">
-          <i class="bi bi-bell"></i><span class="badge rounded-pill bg-danger ms-1" data-unread {% if not unread_count %}hidden{% endif %}>{{ unread_count }}</span>
-        </a>
-      </li>
+      <li class="nav-item">{{ bell() }}</li>
       {{ user_menu() }}
     </ul>
   </div>
@@ -69,28 +68,30 @@
     <a class="navbar-brand brand d-flex align-items-center gap-2" href="{{ url_for('public.home') }}">
       <img src="{{ url_for('static', filename='img/LogoSmo69.png') }}" alt="" width="52" height="52">
       <span class="brand-text">
-        <span class="brand-name">สโมสรนักศึกษา</span>
-        <span class="brand-sub">คณะวิทยาศาสตร์ เทคโนโลยีและการเกษตร</span>
-        <span class="brand-uni">มหาวิทยาลัยราชภัฏยะลา</span>
+        <span class="brand-name">{{ _('สโมสรนักศึกษา') }}</span>
+        <span class="brand-sub">{{ _('คณะวิทยาศาสตร์ เทคโนโลยีและการเกษตร') }}</span>
+        <span class="brand-uni">{{ _('มหาวิทยาลัยราชภัฏยะลา') }}</span>
       </span>
     </a>
-    <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#nav" aria-label="เมนู">
+    {% if me %}<div class="bell-mobile d-lg-none">{{ bell() }}</div>{% endif %}
+    <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#nav" aria-label="{{ _('เมนู') }}">
       <span class="navbar-toggler-icon"></span>
     </button>
     <div class="collapse navbar-collapse" id="nav">
       <ul class="navbar-nav nav-pills ms-auto align-items-lg-center gap-lg-1">
-        <li class="nav-item"><a class="nav-link {% if request.endpoint == 'public.home' %}active{% endif %}" href="{{ url_for('public.home') }}" data-i18n="nav.home">หน้าหลัก</a></li>
-        <li class="nav-item"><a class="nav-link {% if request.endpoint in ('public.news', 'public.news_detail') %}active{% endif %}" href="{{ url_for('public.news') }}">ข่าวประกาศ</a></li>
-        <li class="nav-item"><a class="nav-link {% if request.endpoint == 'calendar.index' %}active{% endif %}" href="{{ url_for('calendar.index') }}">ปฏิทิน</a></li>
-        <li class="nav-item"><a class="nav-link {% if request.endpoint == 'org.index' %}active{% endif %}" href="{{ url_for('org.index') }}">โครงสร้างองค์กร</a></li>
-        <li class="nav-item"><a class="nav-link {% if request.endpoint == 'public.faq' %}active{% endif %}" href="{{ url_for('public.faq') }}">คำถามที่พบบ่อย</a></li>
+        <li class="nav-item"><a class="nav-link {% if request.endpoint == 'public.home' %}active{% endif %}" href="{{ url_for('public.home') }}">{{ _('หน้าหลัก') }}</a></li>
+        <li class="nav-item"><a class="nav-link {% if request.endpoint in ('public.news', 'public.news_detail') %}active{% endif %}" href="{{ url_for('public.news') }}">{{ _('ข่าวประกาศ') }}</a></li>
+        <li class="nav-item"><a class="nav-link {% if request.endpoint == 'calendar.index' %}active{% endif %}" href="{{ url_for('calendar.index') }}">{{ _('ปฏิทิน') }}</a></li>
+        <li class="nav-item"><a class="nav-link {% if request.endpoint == 'org.index' %}active{% endif %}" href="{{ url_for('org.index') }}">{{ _('โครงสร้างองค์กร') }}</a></li>
+        <li class="nav-item"><a class="nav-link {% if request.endpoint == 'public.faq' %}active{% endif %}" href="{{ url_for('public.faq') }}">{{ _('คำถามที่พบบ่อย') }}</a></li>
         <li class="nav-item d-none d-lg-block"><span class="nav-sep"></span></li>
         {% if me %}
-        <li class="nav-item"><a class="btn btn-sta btn-pill px-3 ms-lg-1" href="{{ url_for('dashboard.index') }}"><i class="bi bi-grid me-1"></i>{{ SYSTEM_NAME }}</a></li>
+        <li class="nav-item"><a class="btn btn-sta btn-pill px-3 ms-lg-1" href="{{ url_for('dashboard.index') }}"><i class="bi bi-grid me-1"></i>{{ _('ระบบสโมสร') }}</a></li>
+        <li class="nav-item d-none d-lg-block">{{ bell() }}</li>
         {{ user_menu() }}
         {% else %}
-        <li class="nav-item"><a class="btn btn-outline-success btn-pill px-3 ms-lg-1 my-1 my-lg-0" href="{{ url_for('auth.register') }}" data-gate="register">สมัครสมาชิก</a></li>
-        <li class="nav-item"><a class="btn btn-sta btn-pill px-4 ms-lg-1" href="{{ url_for('auth.login') }}" data-gate="login" data-i18n="nav.login">เข้าสู่ระบบ</a></li>
+        <li class="nav-item"><a class="btn btn-outline-success btn-pill px-3 ms-lg-1 my-1 my-lg-0" href="{{ url_for('auth.register') }}" data-gate="register">{{ _('สมัครสมาชิก') }}</a></li>
+        <li class="nav-item"><a class="btn btn-sta btn-pill px-4 ms-lg-1" href="{{ url_for('auth.login') }}" data-gate="login">{{ _('เข้าสู่ระบบ') }}</a></li>
         {% endif %}
       </ul>
     </div>
@@ -98,9 +99,17 @@
 </nav>
 {% endif %}
 
+{% if me %}
+<section class="note-panel" id="notePanel" popover aria-labelledby="notePanelTitle" data-src="{{ url_for('dashboard.notification_panel', site=None if portal else 1) }}" data-all="{{ url_for('dashboard.notifications') }}">
+  <header><h2 id="notePanelTitle">{{ _('แจ้งเตือน') }}</h2><span>{{ _('7 วันล่าสุด') }}</span>
+    <button type="button" class="note-read" data-note-read hidden>{{ _('อ่านทั้งหมด') }}</button></header>
+  <div class="note-body-box" data-note-body></div>
+  <footer><a href="{{ url_for('dashboard.notifications') }}">{{ _('ดูทั้งหมด') }}</a></footer>
+</section>
+{% endif %}
 {% if not portal %}
 <div class="view-tools" id="viewTools">
-  <button type="button" class="vt-toggle" aria-expanded="false" aria-controls="viewToolsPanel" aria-label="ขนาดตัวอักษรและภาษา" title="ขนาดตัวอักษรและภาษา"><span aria-hidden="true">ก</span><i class="bi bi-translate" aria-hidden="true"></i></button>
+  <button type="button" class="vt-toggle" aria-expanded="false" aria-controls="viewToolsPanel" aria-label="{{ _('ขนาดตัวอักษรและภาษา') }}" title="{{ _('ขนาดตัวอักษรและภาษา') }}"><span aria-hidden="true">ก</span><i class="bi bi-translate" aria-hidden="true"></i></button>
   <div class="vt-panel" id="viewToolsPanel">{% include "_view_tools.html" %}</div>
 </div>
 {% endif %}
@@ -110,12 +119,12 @@
 <main class="portal-main">
 {% else %}<main class="container-xl py-4">{% endif %}
   {% if db_backend == 'local' %}
-  <div class="alert alert-warning py-2 small"><i class="bi bi-exclamation-triangle me-1"></i>โหมดพัฒนา: ใช้ฐานข้อมูลไฟล์ในเครื่อง (ยังไม่ได้ตั้งค่า FIREBASE_CREDENTIALS)</div>
+  <div class="alert alert-warning py-2 small"><i class="bi bi-exclamation-triangle me-1"></i>{{ _('โหมดพัฒนา: ใช้ฐานข้อมูลไฟล์ในเครื่อง (ยังไม่ได้ตั้งค่า FIREBASE_CREDENTIALS)') }}</div>
   {% endif %}
   {% with msgs = get_flashed_messages(with_categories=true) %}
     {% for cat, m in msgs %}
-    <div class="alert alert-{{ cat }} alert-dismissible fade show flash" role="alert"><i class="bi bi-{{ {'success': 'check-circle-fill', 'danger': 'x-octagon-fill', 'warning': 'exclamation-triangle-fill'}.get(cat, 'info-circle-fill') }} flash-ico" aria-hidden="true"></i><span>{{ m }}</span>
-      <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="ปิด"></button></div>
+    <div class="alert alert-{{ cat }} alert-dismissible fade show flash" role="alert"><i class="bi bi-{{ {'success': 'check-circle-fill', 'danger': 'x-octagon-fill', 'warning': 'exclamation-triangle-fill'}.get(cat, 'info-circle-fill') }} flash-ico" aria-hidden="true"></i><span>{{ _(m) }}</span>
+      <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="{{ _('ปิด') }}"></button></div>
     {% endfor %}
   {% endwith %}
   {% block content %}{% endblock %}
@@ -131,41 +140,41 @@
     <div class="container-xl pt-4 pb-4">
       <div class="row g-4 footer-cols">
         <div class="col-12 col-md-6 col-lg-4">
-          <h2 class="footer-title">ติดต่อเรา</h2>
+          <h2 class="footer-title">{{ _('ติดต่อเรา') }}</h2>
           <ul class="list-unstyled small mb-0">
             {% if config.CONTACT_PHONE %}<li><i class="bi bi-telephone me-2"></i><a href="tel:{{ config.CONTACT_PHONE|replace('-', '') }}">{{ config.CONTACT_PHONE }}</a></li>{% endif %}
             {% if config.CONTACT_EMAIL %}<li><i class="bi bi-envelope me-2"></i><a href="mailto:{{ config.CONTACT_EMAIL }}">{{ config.CONTACT_EMAIL }}</a></li>{% endif %}
-            <li><i class="bi bi-geo-alt me-2"></i><span data-i18n="foot.address">มหาวิทยาลัยราชภัฏยะลา 133 ถนนเทศบาล 3 ตำบลสะเตง อำเภอเมือง จังหวัดยะลา 95000</span></li>
+            <li><i class="bi bi-geo-alt me-2"></i><span>{{ _('มหาวิทยาลัยราชภัฏยะลา 133 ถนนเทศบาล 3 ตำบลสะเตง อำเภอเมือง จังหวัดยะลา 95000') }}</span></li>
           </ul>
         </div>
         <div class="col-12 col-lg-4 footer-col">
           <div class="d-flex align-items-center gap-3">
             <div>
-              <div class="footer-title">สโมสรนักศึกษา</div>
-              <div class="small">คณะวิทยาศาสตร์ เทคโนโลยีและการเกษตร</div>
-              <div class="small">มหาวิทยาลัยราชภัฏยะลา</div>
+              <div class="footer-title">{{ _('สโมสรนักศึกษา') }}</div>
+              <div class="small">{{ _('คณะวิทยาศาสตร์ เทคโนโลยีและการเกษตร') }}</div>
+              <div class="small">{{ _('มหาวิทยาลัยราชภัฏยะลา') }}</div>
             </div>
           </div>
         </div>
         <div class="col-12 col-md-6 col-lg-3 footer-col">
-          <h2 class="footer-title">ติดตามข่าวสาร</h2>
+          <h2 class="footer-title">{{ _('ติดตามข่าวสาร') }}</h2>
           <div class="d-flex gap-2 mb-3">
             {% for url, label, icon in [(config.SOCIAL_FACEBOOK, 'Facebook', 'facebook'), (config.SOCIAL_LINE, 'Line', 'line'), (config.SOCIAL_INSTAGRAM, 'Instagram', 'instagram')] %}
             {% if url and url != '#' %}<a class="social" href="{{ url }}" aria-label="{{ label }}" target="_blank" rel="noopener"><i class="bi bi-{{ icon }}"></i></a>{% endif %}
             {% endfor %}
-            <a class="social" href="{{ url_for('public.news') }}" aria-label="ข่าวประกาศ"><i class="bi bi-megaphone"></i></a>
+            <a class="social" href="{{ url_for('public.news') }}" aria-label="{{ _('ข่าวประกาศ') }}"><i class="bi bi-megaphone"></i></a>
           </div>
-          <a class="small" href="https://www.yru.ac.th" target="_blank" rel="noopener" data-i18n="foot.uni1">เว็บไซต์มหาวิทยาลัย</a>
+          <a class="small" href="https://www.yru.ac.th" target="_blank" rel="noopener">{{ _('เว็บไซต์มหาวิทยาลัย') }}</a>
         </div>
       </div>
       <hr class="footer-line">
-      <div class="text-center small" data-i18n="foot.copy2">© {{ footer_year }} สโมสรนักศึกษาคณะวิทยาศาสตร์ เทคโนโลยีและการเกษตร มหาวิทยาลัยราชภัฏยะลา</div>
+      <div class="text-center small">{{ _('© {year} สโมสรนักศึกษาคณะวิทยาศาสตร์ เทคโนโลยีและการเกษตร มหาวิทยาลัยราชภัฏยะลา', year=footer_year) }}</div>
       <div class="text-center footer-links mt-2">
         {% if portal %}
-        <a href="{{ url_for('dashboard.index') }}">{{ SYSTEM_NAME }}</a> · <a href="{{ url_for('public.home') }}">หน้าเว็บไซต์สโมสร</a> · <a href="{{ url_for('public.faq') }}" data-i18n="svc.faq">คำถามที่พบบ่อย</a>
+        <a href="{{ url_for('dashboard.index') }}">{{ _(SYSTEM_NAME) }}</a> · <a href="{{ url_for('public.home') }}">{{ _('หน้าเว็บไซต์สโมสร') }}</a> · <a href="{{ url_for('public.faq') }}">{{ _('คำถามที่พบบ่อย') }}</a>
         {% else %}
-        <a href="{{ url_for('public.news') }}">ข่าวประกาศ</a> · <a href="{{ url_for('org.index') }}">โครงสร้างองค์กร</a> · <a href="{{ url_for('public.faq') }}" data-i18n="svc.faq">คำถามที่พบบ่อย</a> ·
-        <a href="{{ url_for('dashboard.index') if me else url_for('auth.login') }}" {% if not me %}data-gate="login"{% endif %}>{{ SYSTEM_NAME }}</a>
+        <a href="{{ url_for('public.news') }}">{{ _('ข่าวประกาศ') }}</a> · <a href="{{ url_for('org.index') }}">{{ _('โครงสร้างองค์กร') }}</a> · <a href="{{ url_for('public.faq') }}">{{ _('คำถามที่พบบ่อย') }}</a> ·
+        <a href="{{ url_for('dashboard.index') if me else url_for('auth.login', next=url_for('dashboard.index')) }}" {% if not me %}data-gate="login"{% endif %}>{{ _(SYSTEM_NAME) }}</a>
         {% endif %}
       </div>
     </div>
@@ -178,19 +187,18 @@
     <div class="modal-content gate-card">
       <div class="modal-body p-4 text-center">
         <div class="gate-ico"><i class="bi bi-shield-lock"></i></div>
-        <h2 class="h5 mb-2" id="sysGateTitle">เข้าสู่ {{ SYSTEM_NAME }}?</h2>
-        <p class="text-secondary small mb-3">คุณกำลังจะ<b data-gate-verb>เข้าสู่ระบบ</b>เพื่อใช้ <b>{{ SYSTEM_NAME }}คณะวิทยาศาสตร์ฯ (STA-SCMS)</b>
-          ซึ่งเป็นระบบสำหรับทีมงานสโมสรและนักศึกษาที่ใช้บริการสโมสร</p>
+        <h2 class="h5 mb-2" id="sysGateTitle">{{ _('ไปที่ {system}?', system=_(SYSTEM_NAME)) }}</h2>
+        <p class="text-secondary small mb-3">{{ _('คุณกำลังจะ') }}<b data-gate-verb data-login="{{ 'sign in' if lang == 'en' else 'เข้าสู่ระบบ' }}" data-register="{{ 'sign up' if lang == 'en' else 'สมัครสมาชิก' }}">{{ 'sign in' if lang == 'en' else 'เข้าสู่ระบบ' }}</b>{{ _('เพื่อใช้') }}<b>{{ _('ระบบบริหารสโมสรนักศึกษาคณะวิทยาศาสตร์ฯ (STA-SCMS)') }}</b>{{ _('ซึ่งเป็นระบบสำหรับทีมงานสโมสรและนักศึกษาที่ใช้บริการสโมสร') }}</p>
         <ul class="gate-list small text-start mb-3">
-          <li><i class="bi bi-box-seam"></i>ยืม-คืนอุปกรณ์</li>
-          <li><i class="bi bi-person-badge"></i>สมัครกรรมการ/อนุกรรมการ และทีมงานกิจกรรม</li>
-          <li><i class="bi bi-chat-left-text"></i>ยื่นคำร้อง/ร้องเรียน และติดตามสถานะ</li>
-          <li><i class="bi bi-briefcase"></i>งานของทีมงานสโมสรและผู้ดูแลระบบ</li>
+          <li><i class="bi bi-box-seam"></i>{{ _('ยืม-คืนอุปกรณ์') }}</li>
+          <li><i class="bi bi-person-badge"></i>{{ _('สมัครกรรมการ/อนุกรรมการ และทีมงานกิจกรรม') }}</li>
+          <li><i class="bi bi-chat-left-text"></i>{{ _('ยื่นคำร้อง/ร้องเรียน และติดตามสถานะ') }}</li>
+          <li><i class="bi bi-briefcase"></i>{{ _('งานของทีมงานสโมสรและผู้ดูแลระบบ') }}</li>
         </ul>
-        <p class="small text-secondary mb-4">ถ้าต้องการอ่านข่าวสารหรือดูข้อมูลสโมสร ไม่ต้องเข้าสู่ระบบ</p>
+        <p class="small text-secondary mb-4">{{ _('ถ้าต้องการอ่านข่าวสารหรือดูข้อมูลสโมสร ไม่ต้องเข้าสู่ระบบ') }}</p>
         <div class="d-grid gap-2">
-          <a class="btn btn-sta btn-pill" href="{{ url_for('auth.login') }}" data-gate-go>ใช่ ไปหน้าเข้าสู่ระบบ</a>
-          <button type="button" class="btn btn-light btn-pill" data-bs-dismiss="modal">ไม่ใช่ ดูหน้าเว็บไซต์ต่อ</button>
+          <a class="btn btn-sta btn-pill" href="{{ url_for('auth.login') }}" data-gate-go>{{ _('ใช่ ไปหน้าเข้าสู่ระบบ') }}</a>
+          <button type="button" class="btn btn-light btn-pill" data-bs-dismiss="modal">{{ _('ไม่ใช่ ดูหน้าเว็บไซต์ต่อ') }}</button>
         </div>
       </div>
     </div>
@@ -200,11 +208,12 @@
 <div class="toast-container position-fixed bottom-0 end-0 p-3">
   <div id="appToast" class="toast align-items-center text-bg-dark border-0" role="status" aria-live="polite">
     <div class="d-flex"><div class="toast-body" id="appToastBody"></div>
-      <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast" aria-label="ปิด"></button></div>
+      <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast" aria-label="{{ _('ปิด') }}"></button></div>
   </div>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-<script src="{{ url_for('static', filename='js/app.js') }}"></script>
+{% if JS_TEXT %}<script>window.STA_TEXT = {{ JS_TEXT|tojson }};</script>
+{% endif %}<script src="{{ url_for('static', filename='js/app.js') }}"></script>
 {% block scripts %}{% endblock %}
 </body>
 </html>

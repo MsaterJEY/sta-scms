@@ -35,3 +35,8 @@
 {%- set pos = (f.pos_x|default(50)) ~ '% ' ~ (f.pos_y|default(50)) ~ '%' -%}
 {{ 'background-position' if mode == 'bg' else 'object-position' }}: {{ pos }}; transform: scale({{ (f.zoom|default(100)) / 100 }}); transform-origin: {{ pos }};
 {%- endmacro %}
+
+{# ไอคอนหน้ารายการแจ้งเตือน ตามเรื่องที่ลิงก์ไป #}
+{% macro note_ico(link) %}{% set l = link or '' %}
+{%- set i, tone = ('box-seam', 'green') if l.startswith('/equipment') else ('people', 'blue') if l.startswith('/team') else ('chat-left-text', 'coral') if l.startswith('/tickets') else ('person-badge', 'purple') if l.startswith('/join') else ('bell', 'gold') -%}
+<span class="dash-ico t-{{ tone }}"><i class="bi bi-{{ i }}"></i></span>{% endmacro %}

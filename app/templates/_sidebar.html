@@ -37,7 +37,7 @@
     {% call section('ของฉัน', 'person-circle', always_open=True) %}
       {{ item('dashboard.index', 'house', 'ภาพรวมของฉัน') }}
       {{ item('auth.profile', 'person', 'ข้อมูลส่วนตัว') }}
-      {{ item('dashboard.notifications', 'bell', 'การแจ้งเตือน', badge=unread_count, live=True) }}
+      {{ item('dashboard.notifications', 'bell', 'แจ้งเตือนทั้งหมด', badge=unread_count, live=True) }}
       {{ item('calendar.index', 'calendar3', 'ปฏิทินกิจกรรม') }}
       {% if line_on %}{{ item('line.settings', 'line', 'แจ้งเตือนทาง LINE') }}{% endif %}
     {% endcall %}

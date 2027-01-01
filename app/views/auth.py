@@ -7,7 +7,7 @@ from datetime import timedelta
 from flask import Blueprint, Response, abort, current_app, flash, redirect, render_template, request, session, url_for
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from .. import presence
+from .. import i18n, presence
 from ..db import repo
 from ..rbac import OWNER, admin_fields, can_manage_account, current_user, login_required, user_holdings
 from ..seed import run_seed
@@ -37,7 +37,8 @@ def _find_user(identifier):
 
 
 def _safe_next(nxt):
-    return nxt if nxt and nxt.startswith("/") and not nxt.startswith("//") else url_for("dashboard.index")
+    """หน้าที่เปิดค้างไว้ก่อนเข้าสู่ระบบ ถ้าไม่มีไปหน้าเว็บไซต์สโมสร"""
+    return nxt if nxt and nxt.startswith("/") and not nxt.startswith(("//", "/\\")) else url_for("public.home")
 
 
 @bp.route("/register", methods=["GET", "POST"])
@@ -110,7 +111,7 @@ def register():
         session["uid"] = uid
         session.permanent = True
         flash("ลงทะเบียนสำเร็จ", "success")
-        return redirect(url_for("dashboard.index"))
+        return redirect(_safe_next(request.args.get("next")))
     return render_template("auth/register.html", form={}, allow_external=allow_external)
 
 
@@ -119,8 +120,8 @@ def parse_code():
     p = parse_student_code(request.args.get("code"))
     if not p:
         return {"ok": False}
-    return {"ok": True, "program": p["program_name"], "year_level": p["year_level"],
-            "account_type": p["account_type"], "admit_year": p["admit_year"], "needs_review": p["needs_review"]}
+    return {"ok": True, "program": i18n.t(p["program_name"]), "year_level": p["year_level"],
+            "account_type": p["account_type"], "admit_year": i18n.academic_year(p["admit_year"]), "needs_review": p["needs_review"]}
 
 
 @bp.route("/login", methods=["GET", "POST"])
@@ -153,6 +154,8 @@ def login():
         audit("user.login", "user", u["id"], actor_id=u["id"])
         from .roster import attach_user
         attach_user(u)
+        if u.get("must_change_password"):  # หน้าเว็บไซต์ไม่บังคับตั้งรหัสใหม่ จึงพาไปตั้งก่อน
+            return redirect(url_for("auth.new_password", next=request.args.get("next")))
         return redirect(_safe_next(request.args.get("next")))
     return render_template("auth/login.html")
 

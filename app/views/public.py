@@ -151,7 +151,7 @@ def news():
     q = (request.args.get("q") or "").strip()
     items = published_announcements(cat)
     if q:
-        items = [a for a in items if q.lower() in f"{a.get('title') or ''} {a.get('body') or ''}".lower()]
+        items = [a for a in items if q.lower() in " ".join(a.get(k) or "" for k in ("title", "body", "title_en", "body_en")).lower()]
     cats = {c["id"]: c for c in repo().all("announcement_categories")}
     return render_template("public/news.html", items=items, cats=cats, cat=cat, q=q)
 
@@ -171,6 +171,6 @@ def faq():
     faqs = [f for f in repo().where("faqs", status="PUBLISHED")]
     q = (request.args.get("q") or "").strip()
     if q:
-        faqs = [f for f in faqs if q in f.get("question", "") or q in f.get("answer", "")]
+        faqs = [f for f in faqs if q.lower() in " ".join(f.get(k) or "" for k in ("question", "answer", "question_en", "answer_en")).lower()]
     grouped = {c["id"]: [f for f in faqs if f.get("category_id") == c["id"]] for c in cats}
     return render_template("public/faq.html", cats=cats, grouped=grouped, q=q)

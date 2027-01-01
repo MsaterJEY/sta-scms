@@ -162,6 +162,7 @@
         <input type="hidden" name="next_step" id="evNextStep" value="{{ 2 if wizard else 1 }}">
         {% if wizard %}<input type="hidden" name="wizard" value="1">{% endif %}
         <div class="mb-3"><label class="form-label" for="evTitle">ชื่อกิจกรรม <span class="text-danger">*</span></label><input class="form-control" id="evTitle" name="title" required value="{{ ev.title or '' }}" placeholder="ชื่อกิจกรรม"></div>
+        <div class="mb-3"><label class="form-label" for="evTitleEn">ชื่อภาษาอังกฤษ <span class="evx-optional">(ไม่บังคับ)</span></label><input class="form-control" id="evTitleEn" name="title_en" maxlength="150" lang="en" value="{{ ev.title_en or '' }}"></div>
         <div class="row g-3">
           <div class="col-sm-6"><label class="form-label" for="evStart">วันที่เริ่มงาน <span class="text-danger">*</span></label><input class="form-control" id="evStart" type="date" name="start_date" required value="{{ ev.start_date or '' }}"></div>
           <div class="col-sm-6"><label class="form-label" for="evEnd">วันที่สิ้นสุดงาน</label><input class="form-control" id="evEnd" type="date" name="end_date" value="{{ ev.end_date or '' }}"></div>

@@ -7,6 +7,7 @@ from datetime import date, timedelta
 
 from flask import Blueprint, abort, current_app, flash, redirect, render_template, request, url_for
 
+from .. import i18n
 from ..db import repo
 from ..rbac import can, current_user
 from ..services import audit
@@ -73,7 +74,7 @@ def items_between(first, last):
     """ทุกรายการที่คาบเกี่ยวช่วงวันที่: dict(title, kind, start, end, url, ...)"""
     out = []
     for y in range(first.year - 1, last.year + 1):  # ปีก่อนหน้า: วันชดเชยสิ้นปีอาจล้ำมาปีนี้
-        out += [{"id": None, "title": name, "kind": "HOLIDAY", "start": d, "end": d} for d, name in holidays(y)]
+        out += [{"id": None, "title": i18n.holiday(name), "kind": "HOLIDAY", "start": d, "end": d} for d, name in holidays(y)]
     manager = is_manager()
     open_due()
     for ev in repo().all("team_events"):
@@ -81,7 +82,7 @@ def items_between(first, last):
         if not start or (ev.get("status") == "WAITING" and not manager):
             continue
         s, e = _span(start, to_date(ev.get("end_date")))
-        out.append({"id": None, "title": ev.get("title") or "-", "kind": "TEAM", "start": s, "end": e,
+        out.append({"id": None, "title": i18n.loc(ev, "title") or "-", "kind": "TEAM", "start": s, "end": e,
                     "location": ev.get("location"), "note": ev.get("description"), "status": ev.get("status"),
                     "url": url_for("team.detail", eid=ev["id"])})
     if current_app.config.get("ACTIVITIES_ENABLED"):
@@ -97,7 +98,7 @@ def items_between(first, last):
         start = to_date(c.get("start_date"))
         if start:
             s, e = _span(start, to_date(c.get("end_date")))
-            out.append({"id": c["id"], "title": c.get("title") or "-", "kind": c.get("kind") or "EVENT", "start": s, "end": e,
+            out.append({"id": c["id"], "title": i18n.loc(c, "title") or "-", "kind": c.get("kind") or "EVENT", "start": s, "end": e,
                         "location": c.get("location"), "note": c.get("note"), "time": c.get("time")})
     out = [x for x in out if x["start"] <= last and x["end"] >= first]
     for x in out:
@@ -157,7 +158,8 @@ def home_calendar():
     until = today + timedelta(days=60)
     items = items_between(grid[0][0], max(until, grid[-1][-1]))
     return {"cal_today": today, "weeks": month_weeks(today.year, today.month, items, max_lanes=2),
-            "day_items": _by_day(items, grid[0][0], grid[-1][-1]), "MONTHS": MONTHS, "WEEKDAYS": WEEKDAYS, "SHORT": THAI_MONTHS,
+            "day_items": _by_day(items, grid[0][0], grid[-1][-1]), "MONTHS": i18n.months(MONTHS), "WEEKDAYS": WEEKDAYS,
+            "SHORT": i18n.months(THAI_MONTHS, short=True),
             "upcoming": [x for x in items if x["end"] >= today and x["start"] <= until]}
 
 
@@ -179,8 +181,8 @@ def index():
         agenda.setdefault((d.year, d.month), []).append((d, rows))
     manage = can("cal.manage")
     edit = repo().get("calendar_entries", request.args.get("edit")) if manage and request.args.get("edit") else None
-    return render_template("calendar/index.html", view=view, year=year, month=month, today=today, MONTHS=MONTHS,
-                           SHORT=THAI_MONTHS, WEEKDAYS=WEEKDAYS, KINDS=KINDS, weeks=month_weeks(year, month, items),
+    return render_template("calendar/index.html", view=view, year=year, month=month, today=today,
+                           MONTHS=i18n.months(MONTHS), WEEKDAYS=WEEKDAYS, KINDS=KINDS, weeks=month_weeks(year, month, items),
                            day_items=_by_day(items, grid[0][0], grid[-1][-1]), agenda=agenda, manage=manage, edit=edit,
                            prev=prev, next=nxt, lunar_missing=year not in LUNAR, list_end=list_end)
 
@@ -217,7 +219,7 @@ def entry():
         if error:
             flash(error, "danger")
             return redirect(url_for("calendar.index"))
-        data = {"title": title, "kind": f.get("kind") if f.get("kind") in KINDS else "EVENT", "start_date": d.isoformat(),
+        data = {"title": title, "title_en": f.get("title_en", "").strip()[:150], "kind": f.get("kind") if f.get("kind") in KINDS else "EVENT", "start_date": d.isoformat(),
                 "end_date": end.isoformat() if end else None, "time": f.get("time", "").strip()[:40],
                 "location": f.get("location", "").strip()[:150], "note": f.get("note", "").strip()[:500]}
         if old:

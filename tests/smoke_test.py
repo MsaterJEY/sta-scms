@@ -1162,6 +1162,7 @@ with app.app_context():
     r = tc.post("/login", data={"identifier": "406111011", "password": temp})
     r2 = tc.get("/app/")
     check(r.status_code == 302 and r2.status_code == 302 and "/password/new" in r2.headers["Location"], "temp login is forced to set a new password")
+    check("/password/new" in r.headers["Location"], "temp login goes straight to setting a new password")
     check(tc.get("/").status_code == 200, "website still opens while a new password is pending")
     tc.post("/password/new", data={"new_password": temp, "new_password2": temp})
     tc.post("/password/new", data={"new_password": "abc12345", "new_password2": "abc12399"})
@@ -1879,6 +1880,109 @@ with app.app_context():
     repo().set("activity_staff", "vst", {"activity_id": "vact", "user_id": "vu", "no_hours": True})
     _rh("vu", "vact")
     check(repo().get("activity_hours", "vact_vu")["hours"] == 0, "club member gets no hours")
+
+    print("== after signing in")
+    ac = app.test_client()
+    go = lambda q="": ac.post("/login" + q, data={"identifier": "406765006", "password": PW}).headers.get("Location")
+    check(go() == "/", "sign-in without a target opens the club website")
+    check(go("?next=/team/manage") == "/team/manage" and go("?next=//evil.example") == "/" and go("?next=/%5Cevil.example") == "/",
+          "sign-in returns to the page that asked for it, never to another site")
+    check("/login?next=/app/" in app.test_client().get("/").get_data(as_text=True).replace("%2F", "/"), "system link in the footer still leads into the system")
+
+    print("== english website")
+    import glob
+    import html as _html
+    import re as _re
+    from app import i18n
+    from app.views import calendar as _cal, join as _join, public as _pub
+    from app.seed import ANN_CATEGORIES, FAQ_CATEGORIES, chart_positions, DIVISIONS, PROGRAMS
+    here = os.path.join(os.path.dirname(__file__), "..", "app")
+    used = set()
+    for p in glob.glob(os.path.join(here, "templates", "**", "*.html"), recursive=True):
+        used |= set(_re.findall(r"\b_\('([^']+)'", open(p, encoding="utf-8").read()))
+    used |= {n for *_x, n in _cal.FIXED} | {n for v in _cal.LUNAR.values() for _d, n in v if not n.startswith("ชดเชย")} | set(_cal.WEEKDAYS)
+    used |= {k["label"] for k in _join.KINDS.values()} | {t for t, _i in _pub.COMING_SOON.values()} | {_pub.HERO_DEFAULT[k] for k in ("title", "lead", "sub")}
+    used |= {n for _c, n in ANN_CATEGORIES + FAQ_CATEGORIES + DIVISIONS} | {n for _c, n, _f in PROGRAMS} | {p["name"] for _c, p in chart_positions(2569)}
+    missing = sorted(t for t in used if t not in i18n.EN)
+    check(not missing, f"every website text has an English version {missing[:5]}")
+    js = open(os.path.join(here, "static", "js", "app.js"), encoding="utf-8").read()
+    missing = sorted(t for t in _re.findall(r"\bT\('([^']+)'", js) if t not in i18n.EN_JS)
+    check(not missing, f"every website script text has an English version {missing[:5]}")
+    braces = lambda s: sorted(_re.findall(r"\{\w+\}", s))
+    check(all(braces(k) == braces(v) for k, v in {**i18n.EN, **i18n.EN_JS}.items()), "placeholders match in every translation")
+
+    en = app.test_client()
+    en.set_cookie("sta-lang", "en")
+    guest = app.test_client()
+    repo().set("announcements", "en1", {"title": "ข่าวสองภาษา", "title_en": "Bilingual news", "body": "เนื้อหา", "body_en": "English body", "slug": "en1",
+                                        "status": "PUBLISHED", "publish_at": "2027-01-05T09:00:00+07:00", "category_id": "NEWS", "created_at": "2027"})
+    repo().set("faqs", "enf", {"question": "ถามอะไรดี", "question_en": "What to ask?", "answer": "ตอบ", "answer_en": "An answer", "status": "PUBLISHED",
+                               "category_id": "GENERAL", "order": 0})
+    en_pages = ["/", "/news", "/news/en1", "/faq", "/soon/shop", "/calendar/?y=2027&m=2", "/calendar/?view=list", "/org/", "/login", "/register",
+                "/password/forgot", "/password/reset/x", "/tickets/anon", "/nowhere"]
+    # เนื้อหาจากฐานข้อมูลที่ไม่มีช่องภาษาอังกฤษยังเป็นไทยได้ (ชื่อคน ชื่อกิจกรรม)
+    data = set()
+    for col in ("team_events", "announcements", "faqs", "org_members", "recruitment_rounds", "join_rounds", "calendar_entries", "activities",
+                "activity_positions", "home_banners", "faq_categories", "positions", "divisions", "org_charts"):
+        for row in repo().all(col):
+            data |= {str(v).strip() for v in row.values() if isinstance(v, str)}
+            data.add(f"{row.get('first_name', '')} {row.get('last_name', '')}".strip())
+    data = sorted((d for d in data if _re.search("[ก-๙]", d)), key=len, reverse=True)
+    for u in en_pages:
+        pg = en.get(u).get_data(as_text=True)
+        left = _re.sub(r"(?s)<script.*?</script>", "", pg)
+        left = _html.unescape(left).replace('aria-label="ภาษาไทย"', "")
+        for d in data:
+            left = left.replace(d, "").replace(d[:120], "").replace(d[:140], "")
+        left = [x.strip() for x in _re.findall(r"[^<>\n\"]*[ก-๙]{2,}[^<>\n\"]*", left)]
+        check('<html lang="en">' in pg and not left, f"no Thai interface text left on {u} {left[:4]}")
+    pg = en.get("/news/en1").get_data(as_text=True)
+    check("Bilingual news" in pg and "English body" in pg and "5 Jan 2027, 09:00" in pg, "news uses the English fields and date")
+    check("ข่าวสองภาษา" in guest.get("/news/en1").get_data(as_text=True) and "5 ม.ค. 2570" in guest.get("/news/en1").get_data(as_text=True), "Thai page unchanged")
+    check("Bilingual" in en.get("/news?q=bilingual").get_data(as_text=True) and "What to ask?" in en.get("/faq?q=what").get_data(as_text=True), "search finds English text")
+    check("The student ID/email or password is incorrect" in en.post("/login", data={"identifier": "1", "password": "x"}).get_data(as_text=True), "messages are translated")
+    en.post("/login", data={"identifier": "406765006", "password": PW})
+    hp, dash, cp = (en.get(u).get_data(as_text=True) for u in ("/", "/app/", "/calendar/"))
+    check('<html lang="en">' in hp and "My profile" in hp, "website stays English after signing in")
+    check('<html lang="th">' in dash and 'data-lang="en"' not in dash and "ภาพรวมของฉัน" in dash and '<html lang="th">' in cp, "pages in the system stay fully Thai without a language switch")
+    pc = en.get("/api/parse-code?code=406765099").get_json()
+    check(pc["program"] == "Information Technology" and pc["admit_year"] == 2024, "student ID details are in English")
+    hr = client_for("406765006")
+    hr.post("/team/manage/new", data={"title": "งานสองภาษา", "title_en": "Bilingual event", "start_date": "2027-02-06"})
+    be = repo().where("team_events", title="งานสองภาษา")[0]["id"]
+    repo().update("team_events", be, {"status": "OPEN"})
+    check("Bilingual event" in en.get("/").get_data(as_text=True) or "Bilingual event" in app.test_client().get("/", headers={"Cookie": "sta-lang=en"}).get_data(as_text=True), "event English name shows on the website")
+    adm = app.test_client()
+    adm.post("/login", data={"identifier": "admin@demo.local", "password": PW})
+    adm.post("/manage/banners", data={"action": "hero", "hero_title": "หัวเรื่อง", "hero_lead": "รอง", "hero_sub": "เล็ก", "hero_title_en": "Our headline"})
+    check("Our headline" in en.get("/").get_data(as_text=True) and "หัวเรื่อง" in guest.get("/").get_data(as_text=True), "home headline has its own English text")
+    get_ok(adm, "/manage/banners")
+    pr = client_for("406765008")
+    pr.post("/manage/announcements/en1/edit", data={"title": "ข่าวสองภาษา", "title_en": "Edited news", "body": "x", "body_en": "y", "category_id": "NEWS"})
+    check("Edited news" in get_ok(pr, "/manage/announcements/en1/edit").get_data(as_text=True) and "Edited news" in en.get("/news").get_data(as_text=True), "English news saved from the form")
+    fq = client_for("406765002")
+    check("What to ask?" in get_ok(fq, "/manage/faq?edit=enf").get_data(as_text=True), "FAQ form shows the English fields")
+
+    print("== notification panel")
+    from datetime import timedelta as _td
+    from app.utils import now as _now, to_iso as _iso
+    nu = repo().where("users", student_code="406765006")[0]["id"]
+    for n in repo().where("notifications", user_id=nu):
+        repo().delete("notifications", n["id"])
+    for nid, days, read in (("np1", 1, False), ("np2", 6, True), ("np3", 8, False)):
+        repo().set("notifications", nid, {"user_id": nu, "title": f"เรื่องที่ {nid}", "body": "", "link": "/team/", "is_read": read, "created_at": _iso(_now() - _td(days=days))})
+    nc = client_for("406765006")
+    np = get_ok(nc, "/app/notifications/panel").get_data(as_text=True)
+    check("np1" in np and "np2" in np and "np3" not in np and 'data-unread-now="2"' in np and "เก่ากว่า 7 วันอีก 1 รายการ" in np, "panel lists the last 7 days and counts older unread ones")
+    allp = get_ok(nc, "/app/notifications").get_data(as_text=True)
+    check("np3" in allp and "แจ้งเตือนทั้งหมด" in allp, "the full page still has older notifications")
+    wb = nc.get("/").get_data(as_text=True)
+    check("ระบบสโมสร" in wb and 'popovertarget="notePanel"' in wb and "panel?site=1" in wb and 'id="notePanel"' not in app.test_client().get("/").get_data(as_text=True), "website has the bell for members only")
+    nc.set_cookie("sta-lang", "en")
+    check("1 unread from more than 7 days ago" in nc.get("/app/notifications/panel?site=1").get_data(as_text=True) and "เก่ากว่า" in nc.get("/app/notifications/panel").get_data(as_text=True) and "Club System" in nc.get("/").get_data(as_text=True), "panel follows the language of the page")
+    nc.post("/app/notifications")
+    check('data-unread-now="0"' in nc.get("/app/notifications/panel").get_data(as_text=True), "mark all as read clears the count")
+    check(app.test_client().get("/app/notifications/panel").status_code in (302, 401), "panel needs sign-in")
 
 print()
 print("FAILED:" if FAILS else "ALL PASSED", len(FAILS))
