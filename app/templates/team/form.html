@@ -10,7 +10,7 @@
     <div class="evx-sum-name">{{ ev.title }}</div>
     <div class="evx-sum-meta"><i class="bi bi-calendar3"></i>{{ dates }}</div>
     {% if ev.location %}<div class="evx-sum-meta"><i class="bi bi-geo-alt"></i>{{ ev.location }}</div>{% endif %}
-    {% if show_status %}<span class="evx-sum-status">{{ TEAM_EVENT_STATUS.get(ev.status, (ev.status,))[0] }}</span>{% endif %}
+    {% if show_status %}<span class="evx-sum-status">{{ TEAM_EVENT_STATUS.get(ev.status, (ev.status,))[0] }}</span>{% if ev.status == 'WAITING' and ev.open_at %}<div class="evx-sum-meta"><i class="bi bi-alarm"></i>เปิดเอง {{ ev.open_at|thaidate }}</div>{% endif %}{% endif %}
   </div>
 </div>
 {% if ev.description %}<p class="evx-sum-desc pre-wrap">{{ ev.description }}</p>{% endif %}
@@ -213,9 +213,14 @@
         <div><h2>ตรวจสอบและบันทึก</h2><p>ตรวจสอบข้อมูลกิจกรรมและตำแหน่งก่อนบันทึก</p></div></div>
       {{ summary(false) }}
       <form method="post" action="{{ url_for('team.finish', eid=ev.id) }}">{{ m.csrf() }}
-        <div class="evx-open-now"><div class="form-check form-switch mb-0"><input class="form-check-input" type="checkbox" role="switch" name="open_now" id="evOpenNow" checked></div>
-          <label for="evOpenNow"><span class="evx-open-title">เปิดรับสมัครทันทีหลังบันทึก</span>
-            <span class="evx-hint d-block mb-0">ถ้าปิดไว้ กิจกรรมจะถูกสร้างเป็นสถานะ "รอเปิดรับสมัคร" แล้วค่อยกดเปิดรับสมัครทีหลังได้</span></label></div>
+        {% set when = 'at' if ev.open_at else 'now' %}
+        <fieldset class="evx-when"><legend>เปิดรับสมัครเมื่อไร</legend>
+          {{ radio('open_mode', 'now', when, 'เปิดทันทีหลังบันทึก') }}
+          {{ radio('open_mode', 'at', when, 'ตั้งเวลาเปิดอัตโนมัติ', '', 'ระบบเปิดรับสมัครให้เองเมื่อถึงเวลา') }}
+          <div class="evx-when-at"><label class="form-label" for="evOpenAt">วันเวลาที่เปิดรับสมัคร</label>
+            <input class="form-control" type="datetime-local" id="evOpenAt" name="open_at" value="{{ ev.open_at|inputdt if ev.open_at else '' }}"></div>
+          {{ radio('open_mode', 'later', when, 'ยังไม่เปิด', '', 'เก็บไว้เป็น "รอเปิดรับสมัคร" แล้วค่อยกดเปิดหรือตั้งเวลาทีหลัง') }}
+        </fieldset>
         <div class="evx-nav evx-nav-split"><button type="button" class="btn btn-outline-secondary" data-step-go="2"><i class="bi bi-arrow-left"></i> ย้อนกลับ</button>
           <button class="btn btn-sta"><i class="bi bi-save"></i> บันทึกกิจกรรม</button></div>
       </form>
@@ -227,6 +232,14 @@
         {% else %}<button name="action" value="OPEN" class="btn btn-success w-100" {% if not positions %}disabled{% endif %}><i class="bi bi-play-circle"></i> เปิดรับสมัคร</button>
         {% if not positions %}<div class="form-text">เพิ่มตำแหน่งอย่างน้อย 1 ตำแหน่งก่อนเปิดรับสมัคร</div>{% endif %}{% endif %}
       </form>
+      {% if ev.status == 'WAITING' and positions %}
+      <hr><form method="post" action="{{ url_for('team.schedule', eid=ev.id) }}">{{ m.csrf() }}
+        <label class="form-label" for="evOpenAt">หรือตั้งเวลาเปิดอัตโนมัติ</label>
+        {% if ev.open_at %}<div class="mb-2"><span class="open-at"><i class="bi bi-alarm"></i>เปิดเอง {{ ev.open_at|thaidate }}</span></div>{% endif %}
+        <div class="d-flex flex-wrap gap-2"><input class="form-control w-auto flex-grow-1" type="datetime-local" id="evOpenAt" name="open_at" value="{{ ev.open_at|inputdt if ev.open_at else '' }}" required>
+          <button class="btn btn-sta">{{ 'เปลี่ยนเวลา' if ev.open_at else 'ตั้งเวลา' }}</button>
+          {% if ev.open_at %}<button class="btn btn-outline-secondary" name="action" value="clear" formnovalidate>ยกเลิกการตั้งเวลา</button>{% endif %}</div>
+      </form>{% endif %}
     </div></div>
     {% endif %}
     {% endif %}
@@ -245,6 +258,10 @@
 {% block scripts %}
 <script>
 (function () {
+  // เลือก "ตั้งเวลา" แล้วต้องกรอกเวลา
+  var when = document.querySelectorAll('[name=open_mode]'), at = document.getElementById('evOpenAt');
+  function needTime() { at.required = document.querySelector('[name=open_mode]:checked').value === 'at'; }
+  if (when.length) { when.forEach(function (r) { r.addEventListener('change', needTime); }); needTime(); }
   var wizard = {{ 'true' if wizard else 'false' }}, isNew = {{ 'true' if is_new else 'false' }};
   var positionCount = {{ positions|length }};
   var current = {{ step }};

@@ -1,6 +1,7 @@
 """หน้าหลักหลังล็อกอิน แจ้งเตือน และศูนย์รวมรายการรออนุมัติ"""
 from flask import Blueprint, current_app, redirect, render_template, request, url_for
 
+from .. import home
 from ..db import repo
 from ..rbac import can, current_user, login_required, user_holdings
 from ..services import approval_state, approver_role_for
@@ -29,25 +30,15 @@ def pending_approvals_for(user):
 def index():
     u = current_user()
     activities_on = bool(current_app.config.get("ACTIVITIES_ENABLED"))
-    tasks = {}
+    approvals_n = 0
     if can("rec.approve") or can("eqp.self_approve") or (activities_on and can("act.approve")):
-        tasks["approvals"] = len([x for x in pending_approvals_for(u) if not x["mine_done"]])
-    if can("eqp.manage"):
-        tasks["eqp_pending"] = len(repo().where("equipment_requests", status="PENDING"))
-    if can("tkt.handle"):
-        tasks["tickets_open"] = len(repo().where("tickets", status="SUBMITTED"))
-    my_loans = [r for r in repo().where("equipment_requests", requester_id=u["id"])
-                if r.get("status") not in ("CLOSED", "REJECTED", "CANCELLED")]
+        approvals_n = len([x for x in pending_approvals_for(u) if not x["mine_done"]])
     my_hours = sum(float(h.get("hours") or 0) for h in repo().where("activity_hours", user_id=u["id"])) if activities_on else 0
-    my_apps = repo().where("member_applications", user_id=u["id"])
-    my_join = repo().where("join_applications", student_code=u["student_code"]) if u.get("student_code") else []
-    my_staff_apps = repo().where("activity_applications", user_id=u["id"]) if activities_on else []
-    my_team_apps = repo().where("team_applications", user_id=u["id"])
     from .. import line
     line_banner = line.configured() and not u.get("line_banner_dismissed") and not line.link_of(u["id"])
     notes = sorted(repo().where("notifications", user_id=u["id"]), key=lambda n: n.get("created_at", ""), reverse=True)[:5]
-    return render_template("dashboard/index.html", tasks=tasks, my_loans=my_loans, my_hours=my_hours,
-                           my_apps=my_apps, my_staff_apps=my_staff_apps, my_team_apps=my_team_apps, my_join=my_join, line_banner=line_banner, notes=notes, holdings=user_holdings(u["id"]))
+    return render_template("dashboard/index.html", **home.overview(u, approvals_n), my_hours=my_hours, line_banner=line_banner,
+                           notes=notes, holdings=user_holdings(u["id"]))
 
 
 @bp.route("/notifications", methods=["GET", "POST"])

@@ -11,7 +11,7 @@ from ..db import repo
 from ..rbac import can, current_user
 from ..services import audit
 from ..utils import THAI_MONTHS, now, now_iso, parse_dt
-from .team import is_manager
+from .team import is_manager, open_due
 
 bp = Blueprint("calendar", __name__, url_prefix="/calendar")
 
@@ -75,6 +75,7 @@ def items_between(first, last):
     for y in range(first.year - 1, last.year + 1):  # ปีก่อนหน้า: วันชดเชยสิ้นปีอาจล้ำมาปีนี้
         out += [{"id": None, "title": name, "kind": "HOLIDAY", "start": d, "end": d} for d, name in holidays(y)]
     manager = is_manager()
+    open_due()
     for ev in repo().all("team_events"):
         start = to_date(ev.get("start_date"))
         if not start or (ev.get("status") == "WAITING" and not manager):

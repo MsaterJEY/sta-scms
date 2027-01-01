@@ -680,7 +680,7 @@ with app.app_context():
     check(repo().get("team_events", tid)["status"] == "OPEN", "open team event")
     ph.post("/team/manage/new", data={"title": "งานวิซาร์ด", "start_date": "2026-12-05", "next_step": "2", "wizard": "1"})
     wid = repo().where("team_events", title="งานวิซาร์ด")[0]["id"]
-    ph.post(f"/team/manage/{wid}/finish", data={"open_now": "1"})
+    ph.post(f"/team/manage/{wid}/finish", data={"open_mode": "now"})
     check(repo().get("team_events", wid)["status"] == "WAITING", "wizard cannot finish without positions")
     ph.post(f"/team/manage/{wid}/positions", data={"wizard": "1", "name": "สวัสดิการ", "division_id": "ADMIN", "quota": "2",
                                                    "applicant_type": "ALL", "gender": "ANY", "scope": "limit"})
@@ -690,9 +690,37 @@ with app.app_context():
     check(repo().where("team_positions", event_id=wid)[0]["restrict_divisions"] == [], "scope all clears division limits")
     for st in (1, 2, 3):
         get_ok(ph, f"/team/manage/{wid}/edit?wizard=1&step={st}")
-    ph.post(f"/team/manage/{wid}/finish", data={"open_now": "1"})
+    ph.post(f"/team/manage/{wid}/finish", data={"open_mode": "now"})
     check(repo().get("team_events", wid)["status"] == "OPEN", "wizard finish opens event")
     ph.post(f"/team/manage/{wid}/status", data={"action": "delete"})
+    print("== scheduled opening of team events")
+    from datetime import timedelta as _td
+    from app.utils import now as _now, to_iso as _iso
+    soon = _now() + _td(days=2)
+    ph.post("/team/manage/new", data={"title": "งานตั้งเวลา", "start_date": (soon + _td(days=5)).date().isoformat(), "wizard": "1", "next_step": "2"})
+    oe = repo().where("team_events", title="งานตั้งเวลา")[0]["id"]
+    at = soon.strftime("%Y-%m-%dT%H:%M")
+    ph.post(f"/team/manage/{oe}/schedule", data={"open_at": at})
+    check(not repo().get("team_events", oe).get("open_at"), "cannot schedule without positions")
+    ph.post(f"/team/manage/{oe}/positions", data={"name": "ผู้ช่วย", "division_id": "ADMIN", "quota": "2", "applicant_type": "ALL", "gender": "ANY", "scope": "all"})
+    for bad in ("", "2020-01-01T09:00", (soon + _td(days=30)).strftime("%Y-%m-%dT%H:%M")):
+        ph.post(f"/team/manage/{oe}/finish", data={"open_mode": "at", "open_at": bad})
+    check(not repo().get("team_events", oe).get("open_at"), "empty, past and after-event times are refused")
+    ph.post(f"/team/manage/{oe}/finish", data={"open_mode": "at", "open_at": at})
+    x = repo().get("team_events", oe)
+    check(x["status"] == "WAITING" and x["open_at"][:16] == at and "งานตั้งเวลา" not in stu.get("/team/").get_data(as_text=True), "scheduled event stays hidden until its time")
+    check("เปิดเอง" in ph.get("/team/manage").get_data(as_text=True) and "เปิดเอง" in ph.get(f"/team/manage/{oe}/edit").get_data(as_text=True), "managers see the opening time")
+    check(stu.post(f"/team/manage/{oe}/schedule", data={"action": "clear"}).status_code == 403, "only managers change the schedule")
+    ph.post(f"/team/manage/{oe}/schedule", data={"action": "clear"})
+    check(not repo().get("team_events", oe)["open_at"], "schedule can be cancelled")
+    for path in ("/team/", "/", "/calendar/"):
+        repo().update("team_events", oe, {"status": "WAITING", "open_at": _iso(_now() - _td(minutes=1))})
+        body = stu.get(path).get_data(as_text=True)
+        x = repo().get("team_events", oe)
+        check(x["status"] == "OPEN" and not x["open_at"], f"event opens by itself at its time ({path})")
+    log = [l for l in repo().where("audit_logs", entity_id=oe) if l["action"] == "team.event_status"][-1]
+    check(log["actor_name"] == "system" and not log["actor_id"], "automatic opening is logged as the system, not the visitor")
+    ph.post(f"/team/manage/{oe}/status", data={"action": "delete"})
     check("งานทดสอบทีม" in stu.get("/team/").get_data(as_text=True), "members see open team event")
     check("/login?next=/team/" in guest.get("/team/").headers.get("Location", ""), "guest is sent to login for the team page")
     def cov(fill):
@@ -1669,6 +1697,32 @@ with app.app_context():
     check(repo().get("join_rounds", jc["id"]), "round with applicants cannot be deleted")
     side = asec.get("/app/").get_data(as_text=True)
     check("/join/manage" in side and "/join/status" in side and 'href="/recruit/"' not in side, "menus point to the new module")
+
+    print("== dashboard overview")
+    oid = repo().add("equipment_requests", {"tracking_code": "E-HOME-1", "requester_id": stu_id, "status": "ISSUED",
+                     "borrow_at": "2026-01-01T09:00:00+07:00", "due_at": "2026-01-02T09:00:00+07:00", "created_at": "2099-01-01T09:00:00+07:00"})
+    hm = stu.get("/app/").get_data(as_text=True)
+    check("เลยกำหนดคืนอุปกรณ์" in hm and "E-HOME-1" in hm and "งานที่คุณดูแล" not in hm, "overdue loan is on the to-do list, no staff tools for students")
+    repo().delete("equipment_requests", oid)
+    check("E-HOME-1" not in stu.get("/app/").get_data(as_text=True), "closed item leaves the overview")
+    hid = repo().add("tickets", {"tracking_code": "T-HOME", "title": "ลับ", "status": "SUBMITTED", "submitter_id": stu_id, "handler_roles": ["PRES_SEC"],
+                     "viewer_roles": [], "created_at": "2099-01-01T09:00:00+07:00"})
+    for who, want in (("406765002", True), ("406765004", False)):
+        body = client_for(who).get("/app/").get_data(as_text=True)
+        n = re.search(r"<b>คำร้องใหม่</b>.*?dash-count\">(\d+)<", body, re.S)
+        n = int(n.group(1)) if n else 0
+        repo().update("tickets", hid, {"status": "CLOSED"})
+        after = re.search(r"<b>คำร้องใหม่</b>.*?dash-count\">(\d+)<", client_for(who).get("/app/").get_data(as_text=True), re.S)
+        check((n - (int(after.group(1)) if after else 0) == 1) is want, f"new ticket count follows who may handle it ({who})")
+        repo().update("tickets", hid, {"status": "SUBMITTED"})
+    repo().delete("tickets", hid)
+    for who in ("406765001", "406765002", "406765003", "406765004", "406765005", "406765006", "406765008", "406765009", "406865010", "406111011"):
+        wc = client_for(who)
+        main = re.search(r'<section class="dash-hello">.*?</main>', wc.get("/app/").get_data(as_text=True), re.S).group(0)
+        bad = [x for x in sorted(set(re.findall(r'href="(/[^"#]*)"', main))) if "/notifications/" not in x
+               and wc.get(x.replace("&amp;", "&"), follow_redirects=True).status_code != 200]
+        check(not bad, f"every overview link opens for {who} {bad}")
+    check(admin.get("/app/").status_code == 200, "admin overview opens")
 
     print("== admin menu access")
     asec_c = client_for("406765004")

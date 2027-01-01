@@ -10,16 +10,16 @@ from .utils import now_iso
 
 
 # ---------- Audit (AUD-01) เพิ่มอย่างเดียว ----------
-def audit(action, entity_type, entity_id=None, old=None, new=None, note=None, actor_id=None, anonymous=False):
-    """anonymous=True: ไม่บันทึกผู้ทำและ IP (เรื่องร้องเรียนนิรนาม TKT-20)"""
-    u = None if anonymous else current_user()
+def audit(action, entity_type, entity_id=None, old=None, new=None, note=None, actor_id=None, anonymous=False, system=False):
+    """anonymous=True: ไม่บันทึกผู้ทำและ IP (เรื่องร้องเรียนนิรนาม TKT-20) system=True: ระบบทำเองตามเวลา ไม่ใช่ผู้ที่เปิดหน้าอยู่"""
+    u = None if anonymous or system else current_user()
     ip = None
-    if not anonymous:
+    if not (anonymous or system):
         try:
             ip = request.headers.get("x-forwarded-for", request.remote_addr)
         except RuntimeError:
             ip = None
-    used = [] if anonymous else fallback_used()
+    used = [] if anonymous or system else fallback_used()
     if used:  # ORG-13
         note = f"[ใช้สิทธิ์สำรอง: {', '.join(used)}] {note or ''}".strip()
     repo().add("audit_logs", {

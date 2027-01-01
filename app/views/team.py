@@ -17,7 +17,7 @@ from ..exports import dataset
 from ..rbac import can, current_user, current_year, login_required, user_holdings
 from ..services import audit, display_name, notify
 from ..storage import UploadError, delete_file, load_bytes, mimetype_for, save_bytes, validate_upload
-from ..utils import now_iso, sort_thai, thai_date
+from ..utils import form_dt, now_iso, parse_dt, sort_thai, thai_date
 
 bp = Blueprint("team", __name__, url_prefix="/team")
 
@@ -225,8 +225,43 @@ def sync_staff(ev, a, pos=None):
         repo().delete("activity_staff", sid)
 
 
+# ---------- ตั้งเวลาเปิดรับสมัครอัตโนมัติ ----------
+def open_due():
+    """เปิดรับสมัครกิจกรรมที่ถึงเวลาที่ตั้งไว้ ตรวจทุกครั้งที่มีคนเปิดหน้าที่แสดงกิจกรรม จึงตรงเวลาโดยไม่ต้องพึ่งงานรายวัน"""
+    if request.environ.get("sta.team_due_checked"):  # ตรวจครั้งเดียวต่อการเปิดหน้า 1 ครั้ง
+        return 0
+    request.environ["sta.team_due_checked"], n = True, 0
+    for ev in repo().where("team_events", status="WAITING"):
+        if not ev.get("open_at") or ev["open_at"] > now_iso() or not repo().where("team_positions", event_id=ev["id"]):
+            continue
+        repo().update("team_events", ev["id"], {"status": "OPEN", "open_at": None})
+        audit("team.event_status", "team_event", ev["id"], new="OPEN", note=f"เปิดอัตโนมัติตามเวลา {thai_date(ev['open_at'])}", system=True)
+        n += 1
+    return n
+
+
+@bp.before_request
+def _open_due():
+    if request.endpoint != "team.cover":
+        open_due()
+
+
+def _open_time(ev, value):
+    """(เวลา ISO, ข้อผิดพลาด) ของเวลาเปิดรับสมัครที่กรอก"""
+    at = form_dt(value)
+    if not at:
+        return None, "กรุณาเลือกวันเวลาที่จะเปิดรับสมัคร"
+    if at <= now_iso():
+        return None, "เวลาเปิดรับสมัครต้องเป็นเวลาที่ยังมาไม่ถึง"
+    last = ev.get("end_date") or ev.get("start_date")
+    if last and parse_dt(at).date().isoformat() > last:
+        return None, "เวลาเปิดรับสมัครต้องไม่เกินวันจัดกิจกรรม"
+    return at, None
+
+
 # ---------- หน้าสาธารณะ: กิจกรรมที่เปิดรับสมัคร ----------
 def open_events():
+    open_due()
     return sort_events(repo().where("team_events", status="OPEN"))
 
 
@@ -379,6 +414,7 @@ def manage():
         ev["to_announce"] = sum(1 for a in apps if a.get("event_id") == ev["id"] and a.get("status") == "APPROVED" and not a.get("announced_round"))
         ev["pending_count"] = sum(1 for a in apps if a.get("event_id") == ev["id"] and a.get("status") == "PENDING")
         ev["dates"] = date_range(ev)
+        ev["open_late"] = ev.get("status") == "WAITING" and bool(ev.get("open_at")) and ev["open_at"] <= now_iso()  # ถึงเวลาแต่ไม่มีตำแหน่ง
     stats = {k: sum(1 for e in events if e.get("status") == k) for k in EVENT_STATUS}
     q = (request.args.get("q") or "").strip().lower()
     status = request.args.get("status") or ""
@@ -461,7 +497,7 @@ def form(eid=None):
 
 @bp.route("/manage/<eid>/finish", methods=["POST"])
 def finish(eid):
-    """ขั้นสุดท้ายของการสร้างกิจกรรม: เปิดรับสมัครทันที หรือเก็บไว้เป็นสถานะรอเปิดรับสมัคร"""
+    """ขั้นสุดท้ายของการสร้างกิจกรรม: เปิดรับสมัครทันที ตั้งเวลาเปิด หรือเก็บไว้เป็นสถานะรอเปิดรับสมัคร"""
     denied = manager_required()
     if denied:
         return denied
@@ -469,11 +505,48 @@ def finish(eid):
     if not repo().where("team_positions", event_id=eid):
         flash("กรุณาเพิ่มและบันทึกตำแหน่งอย่างน้อย 1 ตำแหน่ง", "danger")
         return redirect(url_for("team.form", eid=eid, step=2, wizard=1))
-    if request.form.get("open_now") and ev.get("status") != "OPEN":
-        repo().update("team_events", eid, {"status": "OPEN"})
+    mode, note = request.form.get("open_mode"), ""
+    if mode == "at" and ev.get("status") == "WAITING":
+        at, error = _open_time(ev, request.form.get("open_at"))
+        if error:
+            flash(error, "danger")
+            return redirect(url_for("team.form", eid=eid, step=3, wizard=1))
+        repo().update("team_events", eid, {"open_at": at})
+        audit("team.schedule", "team_event", eid, new=at)
+        note = f" จะเปิดรับสมัครเอง {thai_date(at)}"
+    elif mode == "now" and ev.get("status") != "OPEN":
+        repo().update("team_events", eid, {"status": "OPEN", "open_at": None})
         audit("team.event_status", "team_event", eid, new="OPEN")
-    flash(f"สร้างกิจกรรมแล้ว: {ev.get('title')}", "success")
+    elif mode == "later" and ev.get("open_at"):
+        repo().update("team_events", eid, {"open_at": None})
+    flash(f"สร้างกิจกรรมแล้ว: {ev.get('title')}{note}", "success")
     return redirect(url_for("team.manage"))
+
+
+@bp.route("/manage/<eid>/schedule", methods=["POST"])
+def schedule(eid):
+    """ตั้ง เปลี่ยน หรือยกเลิกเวลาเปิดรับสมัครอัตโนมัติ ของกิจกรรมที่รอเปิดรับสมัคร"""
+    denied = manager_required()
+    if denied:
+        return denied
+    ev = _event(eid)
+    back = redirect(request.referrer or url_for("team.manage"))
+    if ev.get("status") != "WAITING":
+        flash("ตั้งเวลาได้เฉพาะกิจกรรมที่รอเปิดรับสมัคร", "danger")
+        return back
+    if request.form.get("action") == "clear":
+        at = None
+    else:
+        at, error = _open_time(ev, request.form.get("open_at"))
+        if not error and not repo().where("team_positions", event_id=eid):
+            error = "กรุณาเพิ่มตำแหน่งอย่างน้อย 1 ตำแหน่งก่อนตั้งเวลา"
+        if error:
+            flash(error, "danger")
+            return back
+    repo().update("team_events", eid, {"open_at": at})
+    audit("team.schedule", "team_event", eid, old=ev.get("open_at"), new=at)
+    flash(f"{ev.get('title')} จะเปิดรับสมัครเอง {thai_date(at)}" if at else f"ยกเลิกเวลาเปิดอัตโนมัติแล้ว: {ev.get('title')}", "success")
+    return back
 
 
 @bp.route("/manage/<eid>/status", methods=["POST"])
@@ -496,7 +569,7 @@ def event_status(eid):
                 audit("team.extra_round", "team_event", eid, new={"round": n})
                 flash(f"เปิด{round_name(n)}แล้ว: {ev.get('title')} รับเฉพาะตำแหน่งที่ยังว่าง", "success")
         else:
-            repo().update("team_events", eid, {"status": action, "ready_round": None})
+            repo().update("team_events", eid, {"status": action, "ready_round": None, "open_at": None})
             audit("team.event_status", "team_event", eid, new=action)
             flash(f"{EVENT_STATUS[action][0]}: {ev.get('title')}", "success")
             tell_ready(eid)
