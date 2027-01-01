@@ -15,12 +15,12 @@
 </div>
 <div class="row g-3">
 <div class="col-lg-8">
-  <form class="row g-2 mb-3"><input type="hidden" name="year" value="{{ year }}">
+  <form data-live class="row g-2 mb-3"><input type="hidden" name="year" value="{{ year }}">
     <div class="col-12 col-md-3"><input class="form-control" name="q" value="{{ args.get('q', '') }}" placeholder="รหัสนักศึกษา / ชื่อ"></div>
     <div class="col-6 col-md-2"><select class="form-select" name="type"><option value="">ทุกประเภท</option>{% for k, t in types.items() %}<option value="{{ k }}" {% if args.get('type') == k %}selected{% endif %}>{{ t[0] }}</option>{% endfor %}</select></div>
     <div class="col-6 col-md-2"><select class="form-select" name="division"><option value="">ทุกกอง</option>{% for d in divisions.values() %}<option value="{{ d.id }}" {% if args.get('division') == d.id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></div>
     <div class="col-6 col-md-3"><select class="form-select" name="link"><option value="">ทุกสถานะบัญชี</option><option value="pending" {% if args.get('link') == 'pending' %}selected{% endif %}>รอสมัครสมาชิก</option></select></div>
-    <div class="col-12 col-md-2 d-grid"><button class="btn btn-sta">กรอง</button></div>
+    <div class="live-btn col-12 col-md-2 d-grid"><button class="btn btn-sta">กรอง</button></div>
   </form>
   <div class="card"><div class="table-responsive"><table class="table table-sm mb-0 align-middle">
     <thead><tr><th>รหัสนักศึกษา</th><th>ชื่อ-นามสกุล</th><th>ประเภท</th><th>กอง / ฝ่าย</th><th>สถานะในสโม</th><th>บัญชี</th><th></th></tr></thead><tbody>

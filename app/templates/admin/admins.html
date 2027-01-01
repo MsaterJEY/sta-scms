@@ -24,7 +24,7 @@
 
 {% if my_rank >= 2 %}
 <div class="card mb-3" id="add"><div class="card-header">เพิ่มผู้ดูแล</div><div class="card-body">
-  <form class="d-flex gap-2" action="{{ url_for('admin.admins') }}#add"><input class="form-control" name="q" value="{{ q }}" placeholder="รหัสนักศึกษา / ชื่อ / อีเมล" aria-label="ค้นหาบัญชี" required><button class="btn btn-outline-secondary text-nowrap">ค้นหา</button></form>
+  <form data-live class="d-flex gap-2" action="{{ url_for('admin.admins') }}#add"><input class="form-control" name="q" value="{{ q }}" placeholder="รหัสนักศึกษา / ชื่อ / อีเมล" aria-label="ค้นหาบัญชี" required><button class="live-btn btn btn-outline-secondary text-nowrap">ค้นหา</button></form>
   {% if q %}<ul class="list-group list-group-flush mt-3">{% for u in found %}
     <li class="list-group-item px-0 d-flex justify-content-between align-items-center gap-2 flex-wrap">
       <div>{{ u|uname }}<div class="small text-secondary text-break">{{ u.student_code or u.email }}</div></div>

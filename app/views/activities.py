@@ -437,6 +437,9 @@ def recompute_hours(user_id, act_id):
         s = sessions.get(a["session_id"])
         if s:
             total += (parse_dt(s["end_at"]) - parse_dt(s["start_at"])).total_seconds() / 3600
+    # สมาชิกชมรมจิตอาสาที่ยินยอมไว้ตอนสมัครทีมงาน: เช็กชื่อได้ แต่ไม่ได้ชั่วโมง
+    if any(x.get("no_hours") for x in repo().where("activity_staff", activity_id=act_id, user_id=user_id)):
+        total = 0.0
     repo().set("activity_hours", f"{act_id}_{user_id}", {"user_id": user_id, "activity_id": act_id,
                                                           "hours": round(total, 2), "source": "AUTO", "updated_at": now_iso()})
 

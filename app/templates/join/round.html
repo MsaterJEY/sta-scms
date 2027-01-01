@@ -56,12 +56,12 @@
   </form></div></div>
 {% endif %}
 
-<form class="row g-2 mb-3">
+<form data-live class="row g-2 mb-3">
   <div class="col-12 col-md-3"><input class="form-control" name="q" value="{{ args.get('q', '') }}" placeholder="ชื่อ / รหัสนักศึกษา / รหัสการสมัคร"></div>
   <div class="col-6 col-md-3"><select class="form-select" name="unit"><option value="">ทุกฝ่าย</option>{% for b in by_unit %}<option value="{{ b.unit }}" {% if args.get('unit') == b.unit %}selected{% endif %}>{{ b.unit }} ({{ b.all }})</option>{% endfor %}</select></div>
   <div class="col-6 col-md-2"><select class="form-select" name="result"><option value="">ทุกผล</option><option value="unscored" {% if args.get('result') == 'unscored' %}selected{% endif %}>ยังไม่มีคะแนน</option>{% for k, v in JOIN_RESULTS.items() %}<option value="{{ k }}" {% if args.get('result') == k %}selected{% endif %}>{{ v[0] }}</option>{% endfor %}</select></div>
   <div class="col-6 col-md-2"><select class="form-select" name="sort">{% for k, l in [('score', 'คะแนนสูงสุดก่อน'), ('name', 'ชื่อ ก-ฮ'), ('time', 'ลำดับการสมัคร')] %}<option value="{{ k }}" {% if (args.get('sort') or 'score') == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
-  <div class="col-6 col-md-2 d-grid"><button class="btn btn-sta">กรอง</button></div>
+  <div class="live-btn col-6 col-md-2 d-grid"><button class="btn btn-sta">กรอง</button></div>
 </form>
 
 <form method="post" action="{{ url_for('join.save_scores', rid=r.id, **args) }}">{{ m.csrf() }}

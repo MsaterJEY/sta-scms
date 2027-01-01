@@ -19,11 +19,11 @@
     <tr class="fw-semibold"><td>รวมทั้งหมด</td><td class="text-end">{{ total.COMM }}</td><td class="text-end">{{ total.SUBCOMM }}</td><td class="text-end">{{ total.COMM + total.SUBCOMM }}</td><td class="d-print-none"></td></tr>
     </tbody></table></div></div>
 
-<form class="row g-2 mb-3 d-print-none"><input type="hidden" name="year" value="{{ year }}">
+<form data-live class="row g-2 mb-3 d-print-none"><input type="hidden" name="year" value="{{ year }}">
   <div class="col-12 col-md-4"><input class="form-control" name="q" value="{{ args.get('q', '') }}" placeholder="รหัสนักศึกษา / ชื่อ"></div>
   <div class="col-6 col-md-3"><select class="form-select" name="division"><option value="">ทุกกอง</option>{% for d in division_list %}<option value="{{ d.id }}" {% if args.get('division') == d.id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></div>
   <div class="col-6 col-md-3"><select class="form-select" name="type"><option value="">กรรมการและอนุกรรมการ</option>{% for k, t in types.items() %}<option value="{{ k }}" {% if args.get('type') == k %}selected{% endif %}>{{ t[0] }}</option>{% endfor %}</select></div>
-  <div class="col-12 col-md-2 d-grid"><button class="btn btn-sta">กรอง</button></div>
+  <div class="live-btn col-12 col-md-2 d-grid"><button class="btn btn-sta">กรอง</button></div>
 </form>
 
 {% for g in groups %}

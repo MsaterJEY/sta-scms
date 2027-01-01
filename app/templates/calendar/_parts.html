@@ -1,0 +1,46 @@
+{# ส่วนของปฏิทินที่ใช้ร่วมกันระหว่างหน้าปฏิทินกับหน้าหลัก #}
+{% import "macros.html" as m with context %}
+{% macro chip(x, multi=True) %}
+<div class="cal-item k-{{ x.kind|lower }}">
+  <div class="cal-item-main">
+    {% if x.url %}<a href="{{ x.url }}">{{ x.title }}</a>{% else %}<span>{{ x.title }}</span>{% endif %}
+    {% if multi and x.days > 1 %}<span class="cal-nth">วันที่ {{ x.nth }}/{{ x.days }}</span>{% endif %}
+  </div>
+  {% if x.time or x.location or x.status == 'OPEN' %}<div class="cal-item-sub">
+    {% if x.time %}<span><i class="bi bi-clock"></i> {{ x.time }}</span>{% endif %}
+    {% if x.location %}<span><i class="bi bi-geo-alt"></i> {{ x.location }}</span>{% endif %}
+    {% if x.status == 'OPEN' %}<span><i class="bi bi-person-plus"></i> เปิดรับทีมงาน</span>{% endif %}</div>{% endif %}
+</div>
+{% endmacro %}
+
+{% macro grid(weeks, month, compact=False) %}
+  <div class="cal{{ ' cal-compact' if compact }}">
+    <div class="cal-head">{% for w in WEEKDAYS %}<div class="{{ 'we' if loop.first or loop.last }}">{{ w }}</div>{% endfor %}</div>
+    {% for wk in weeks %}
+    <div class="cal-week">
+      {% for d in wk.days %}{% set rows = day_items.get(d, []) %}
+      <button type="button" class="cal-day{{ ' out' if d.month != month }}{{ ' we' if loop.first or loop.last }}{{ ' today' if d == today }}{{ ' hol' if rows|selectattr('kind', 'equalto', 'HOLIDAY')|list }}"
+              style="grid-column:{{ loop.index }}" data-cal-day="{{ d }}" {% if not rows %}disabled{% endif %}
+              aria-label="{{ d.day }} {{ MONTHS[d.month] }}{% if rows %} มี {{ rows|length }} รายการ{% endif %}{{ ' (วันนี้)' if d == today }}"><span class="cal-no">{{ d.day }}</span>
+        {% if wk.more.get(loop.index0) %}<span class="cal-more">+{{ wk.more[loop.index0] }}</span>{% endif %}</button>
+      {% endfor %}
+      {% for b in wk.bars %}<div class="cal-ev k-{{ b.item.kind|lower }}{{ ' head' if b.head }}{{ ' tail' if b.tail }}" style="grid-column:{{ b.col }} / span {{ b.span }};grid-row:{{ b.lane }}" title="{{ b.item.title }}" aria-hidden="true">{{ b.item.title }}</div>{% endfor %}
+    </div>{% endfor %}
+  </div>
+{% endmacro %}
+
+{# กล่องรายละเอียดของวัน (เปิดด้วย data-cal-day ใน app.js) #}
+{% macro day_dialog(manage, year, month) %}
+{% for d, rows in day_items.items() %}<template data-cal-tpl="{{ d }}">
+  <h1 class="dlg-title">{{ WEEKDAYS[(d.weekday() + 1) % 7] }} {{ d.day }} {{ MONTHS[d.month] }} {{ d.year + 543 }}</h1>
+  <div class="agenda-items mt-3">{% for x in rows %}{{ chip(x) }}
+    {% if x.note %}<p class="small text-secondary pre-wrap mb-1 px-2">{{ x.note }}</p>{% endif %}
+    {% if manage and x.id %}<form method="post" action="{{ url_for('calendar.entry') }}" class="d-flex gap-2 justify-content-end" data-confirm="ลบ &quot;{{ x.title }}&quot; ออกจากปฏิทิน?">{{ m.csrf() }}
+      <input type="hidden" name="id" value="{{ x.id }}"><input type="hidden" name="action" value="delete">
+      <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('calendar.index', y=year, m=month, edit=x.id) }}"><i class="bi bi-pencil"></i> แก้ไข</a>
+      <button class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i> ลบ</button></form>{% endif %}{% endfor %}</div>
+</template>{% endfor %}
+
+<dialog class="app-dialog" id="calDay" closedby="any" aria-label="รายการของวัน"><div data-cal-body></div>
+  <div class="dlg-actions"><button type="button" class="btn btn-sta btn-pill" data-dialog-close autofocus>ปิด</button></div></dialog>
+{% endmacro %}

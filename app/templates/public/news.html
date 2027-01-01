@@ -3,14 +3,14 @@
 {% block title %}ข่าวประกาศ{% endblock %}
 {% block content %}
 {% call m.page_header('ข่าวและประกาศ') %}{% endcall %}
-<form class="row g-2 mb-3">
+<form data-live class="row g-2 mb-3">
   <div class="col-12 col-md-6"><input class="form-control" name="q" value="{{ q }}" placeholder="ค้นหาข่าว"></div>
   <div class="col-8 col-md-4">
     <select class="form-select" name="cat"><option value="">ทุกหมวด</option>
       {% for c in cats.values() %}<option value="{{ c.id }}" {% if cat == c.id %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
     </select>
   </div>
-  <div class="col-4 col-md-2 d-grid"><button class="btn btn-sta">ค้นหา</button></div>
+  <div class="live-btn col-4 col-md-2 d-grid"><button class="btn btn-sta">ค้นหา</button></div>
 </form>
 <div class="row g-3">
   {% for a in items %}

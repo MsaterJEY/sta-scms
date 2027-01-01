@@ -42,13 +42,18 @@
         <div class="col-md-6"><label class="form-label">อีเมล</label><input class="form-control" type="email" name="email" required value="{{ form.get('email','') }}" autocomplete="email"></div>
         <div class="col-md-6"><label class="form-label">เบอร์โทร</label><input class="form-control" name="phone" inputmode="tel" value="{{ form.get('phone','') }}"></div>
         <div class="col-md-6"><label class="form-label">LINE ID (ไม่บังคับ)</label><input class="form-control" name="line_id" value="{{ form.get('line_id','') }}"></div>
-        <div class="col-md-6"></div>
+        <div class="col-md-6"><label class="form-label" for="gender">เพศ</label>
+          <select class="form-select" id="gender" name="gender" required aria-describedby="gender_info">
+            <option value="">เลือกเพศ</option>
+            {% for k, l in [('M', 'ชาย'), ('F', 'หญิง'), ('N', 'ไม่ประสงค์ระบุ')] %}<option value="{{ k }}" {% if form.get('gender') == k %}selected{% endif %}>{{ l }}</option>{% endfor %}
+          </select>
+          <div id="gender_info" class="form-text">ใช้ตรวจเงื่อนไขตำแหน่งทีมงานที่จำกัดเพศ</div></div>
         <div class="col-md-6"><label class="form-label">รหัสผ่าน (อย่างน้อย 8 ตัว)</label><input class="form-control" type="password" name="password" required minlength="8" autocomplete="new-password"></div>
         <div class="col-md-6"><label class="form-label">ยืนยันรหัสผ่าน</label><input class="form-control" type="password" name="password2" required minlength="8" autocomplete="new-password"></div>
       </div>
       <div class="alert alert-light border small mt-3 mb-2">
         <strong>การคุ้มครองข้อมูลส่วนบุคคล (PDPA)</strong><br>
-        สโมสรนักศึกษาจะเก็บรหัสนักศึกษา ชื่อ สาขา ชั้นปี อีเมล เบอร์โทร และ LINE ID เพื่อใช้ยืนยันตัวตน จัดกลุ่มสิทธิ์ และติดต่อเรื่องการสมัคร การยืมอุปกรณ์ และคำร้อง
+        สโมสรนักศึกษาจะเก็บรหัสนักศึกษา ชื่อ เพศ สาขา ชั้นปี อีเมล เบอร์โทร และ LINE ID เพื่อใช้ยืนยันตัวตน จัดกลุ่มสิทธิ์ ตรวจเงื่อนไขการสมัครทีมงาน และติดต่อเรื่องการสมัคร การยืมอุปกรณ์ และคำร้อง
         เบอร์โทรและ LINE ID จะเห็นเฉพาะผู้ที่ต้องติดต่อเท่านั้น คุณขอดู แก้ไข หรือลบข้อมูลได้ผ่านผู้ดูแลระบบ
       </div>
       <div class="form-check mb-3">

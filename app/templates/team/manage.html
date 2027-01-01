@@ -13,13 +13,13 @@
   {% endfor %}
 </div>
 
-<form class="row g-2 mb-3">
+<form data-live class="row g-2 mb-3">
   <div class="col-12 col-md-5"><input class="form-control" name="q" value="{{ q }}" placeholder="ค้นหากิจกรรม..." aria-label="ค้นหากิจกรรม"></div>
   <div class="col-6 col-md-3"><select class="form-select" name="status" aria-label="สถานะ"><option value="">สถานะทั้งหมด</option>
     {% for k, v in TEAM_EVENT_STATUS.items() %}<option value="{{ k }}" {% if status == k %}selected{% endif %}>{{ v[0] }}</option>{% endfor %}</select></div>
   <div class="col-6 col-md-2"><select class="form-select" name="sort" aria-label="เรียงลำดับ">
     {% for k, l in [('latest', 'เรียงล่าสุด'), ('oldest', 'เรียงเก่าสุด'), ('name', 'เรียงชื่อ ก-ฮ'), ('applicants', 'ผู้สมัครมากสุด')] %}<option value="{{ k }}" {% if sort == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
-  <div class="col-12 col-md-2 d-grid"><button class="btn btn-sta">ค้นหา</button></div>
+  <div class="live-btn col-12 col-md-2 d-grid"><button class="btn btn-sta">ค้นหา</button></div>
 </form>
 <div class="small text-secondary mb-2">แสดง {{ shown }} จาก {{ total }} กิจกรรม</div>
 

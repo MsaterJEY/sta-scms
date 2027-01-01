@@ -186,6 +186,7 @@ def sync_staff(ev, a, pos=None):
                 "batch_id": None, "activity_id": act_id, "application_id": None, "team_application_id": a["id"],
                 "user_id": a["user_id"], "activity_position_id": None, "position_name": pos.get("name"),
                 "result": "APPROVED", "confirm_status": "CONFIRMED", "work_status": "WORKING", "source": "TEAM",
+                "no_hours": bool(a.get("no_hours")),
             })
             return
     if repo().get("activity_staff", sid):
@@ -265,6 +266,15 @@ def apply(pid):
     if any(a.get("user_id") == u["id"] and a.get("status") != "REJECTED" for a in apps):
         flash("คุณได้สมัครเข้าร่วมกิจกรรมนี้ไปแล้ว ไม่สามารถสมัครซ้ำได้", "warning")
         return back
+    # สมาชิกชมรมจิตอาสา (แกนนำ/กรรมการ/อนุกรรมการ) สมัครได้ แต่ต้องยินยอมว่าจะไม่ได้ชั่วโมงกิจกรรม
+    volunteer = request.form.get("volunteer")
+    if volunteer not in ("yes", "no"):
+        flash("กรุณาตอบว่าเป็นแกนนำ คณะกรรมการ หรืออนุกรรมการของชมรมจิตอาสาหรือไม่", "danger")
+        return back
+    no_hours = volunteer == "yes"
+    if no_hours and not request.form.get("accept_no_hours"):
+        flash("ยังไม่ได้สมัคร: ต้องยินยอมว่าจะไม่ได้รับชั่วโมงกิจกรรมก่อน", "warning")
+        return back
     gender = u.get("gender")
     if not gender and (pos.get("gender") or "ANY") != "ANY":
         gender = request.form.get("gender")
@@ -284,6 +294,7 @@ def apply(pid):
         "student_code": u.get("student_code") or "", "year_level": u.get("year_level"),
         "home_division_id": info["division_id"], "member_type": info["type"], "gender": gender,
         "status": "PENDING", "submitted_at": now_iso(), "added_by": None,
+        "volunteer_club": no_hours, "no_hours": no_hours,
     })
     # ตรวจซ้ำหลังบันทึก: ถ้ามีคำขอที่มาก่อนทำให้ซ้ำหรือเกินโควตา (กดพร้อมกัน) ให้ถอนรายการนี้ออก
     rows = sorted(repo().where("team_applications", event_id=ev["id"]), key=lambda a: (a.get("submitted_at") or "", a["id"]))
@@ -695,7 +706,8 @@ def ds_team_applicants(args):
     rows, _, _ = _applicant_rows(ev["id"], args)
     out = [[a.get("full_name"), a.get("student_code"), a.get("year_level"), a["division_name"], a["position_name"],
             a["home_division"], MEMBER_LABELS.get(a.get("member_type"), ""), GENDER_LABELS.get(a.get("gender"), ""),
-            APP_STATUS.get(a.get("status"), (a.get("status"),))[0], thai_date(a.get("submitted_at"))]
+            APP_STATUS.get(a.get("status"), (a.get("status"),))[0], "ไม่ได้ (ชมรมจิตอาสา)" if a.get("no_hours") else "ได้",
+            thai_date(a.get("submitted_at"))]
            for a in _grouped(rows)]
     return "team-applicants", ["ชื่อ-นามสกุล", "รหัสนักศึกษา", "ชั้นปี", "กอง", "ตำแหน่ง", "กองต้นสังกัด", "ประเภท", "เพศ",
-                               "สถานะ", "วันที่สมัคร"], out
+                               "สถานะ", "ชั่วโมงกิจกรรม", "วันที่สมัคร"], out

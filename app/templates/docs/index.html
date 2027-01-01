@@ -5,12 +5,12 @@
 {% call m.page_header('ทะเบียนเอกสารสโมสร', 'เก็บลิงก์เอกสาร (เช่น Google Drive) แสดงตามระดับการเข้าถึงของคุณ') %}{{ m.export_buttons('documents', args.to_dict()) }}{% endcall %}
 <div class="row g-3">
 <div class="{{ 'col-lg-8' if can('doc.upload') and my_divs else 'col-12' }}">
-  <form class="row g-2 mb-3">
+  <form data-live class="row g-2 mb-3">
     <div class="col-12 col-md-4"><input class="form-control" name="q" value="{{ args.get('q','') }}" placeholder="ค้นหาชื่อเอกสาร"></div>
     <div class="col-6 col-md-3"><select class="form-select" name="doc_type"><option value="">ทุกประเภท</option>{% for k, l in DOC_TYPES.items() %}<option value="{{ k }}" {% if args.get('doc_type') == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
     {% if activities_on %}<div class="col-6 col-md-3"><select class="form-select" name="activity_id"><option value="">ทุกกิจกรรม</option>{% for a in acts.values() %}<option value="{{ a.id }}" {% if args.get('activity_id') == a.id %}selected{% endif %}>{{ a.title }}</option>{% endfor %}</select></div>
     {% else %}<div class="col-6 col-md-3"><select class="form-select" name="division_id"><option value="">ทุกกอง</option>{% for d in divs.values() %}<option value="{{ d.id }}" {% if args.get('division_id') == d.id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></div>{% endif %}
-    <div class="col-12 col-md-2 d-grid"><button class="btn btn-sta">กรอง</button></div>
+    <div class="live-btn col-12 col-md-2 d-grid"><button class="btn btn-sta">กรอง</button></div>
   </form>
   <div class="card"><div class="table-responsive"><table class="table table-sm mb-0">
     <thead><tr><th>เอกสาร</th><th>ประเภท</th><th>กอง/กิจกรรม</th><th>ระดับ</th><th>ผู้บันทึก</th><th></th></tr></thead><tbody>

@@ -54,7 +54,10 @@ def register():
             "email": email,
             "phone": (form.get("phone") or "").strip(),
             "line_id": (form.get("line_id") or "").strip(),
+            "gender": form.get("gender") if form.get("gender") in ("M", "F") else None,  # N = ไม่ประสงค์ระบุ
         }
+        if form.get("gender") not in ("M", "F", "N"):
+            errors.append("กรุณาเลือกเพศ")
         if not data["first_name"] or not data["last_name"]:
             errors.append("กรุณากรอกชื่อและนามสกุล")
         if "@" not in email:

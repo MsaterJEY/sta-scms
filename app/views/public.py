@@ -8,6 +8,7 @@ from ..db import repo
 from ..services import approval_state
 from ..storage import load_bytes, mimetype_for
 from ..utils import now, parse_dt
+from .calendar import home_calendar
 from .team import open_events
 
 bp = Blueprint("public", __name__)
@@ -133,7 +134,7 @@ def home():
     return render_template("public/home.html", anns=anns, notices=notices, cats=cats, rounds=rounds, join_rounds=join_rounds,
                            open_positions=open_positions, banners=home_banners(), hero=home_hero(),
                            gallery=[a for a in all_anns if a.get("cover_path")][:4],
-                           team_events=open_events())
+                           team_events=open_events(), **home_calendar())
 
 
 @bp.route("/soon/<key>")
@@ -150,7 +151,7 @@ def news():
     q = (request.args.get("q") or "").strip()
     items = published_announcements(cat)
     if q:
-        items = [a for a in items if q in a.get("title", "") or q in a.get("body", "")]
+        items = [a for a in items if q.lower() in f"{a.get('title') or ''} {a.get('body') or ''}".lower()]
     cats = {c["id"]: c for c in repo().all("announcement_categories")}
     return render_template("public/news.html", items=items, cats=cats, cat=cat, q=q)
 

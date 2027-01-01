@@ -12,7 +12,7 @@
       <a class="btn btn-sm btn-sta" href="{{ url_for('admin.user_edit', uid=pu.id) }}#password">ดำเนินการ</a></li>
   {% endif %}{% endfor %}</ul></div>
 {% endif %}
-<form class="row g-2 mb-3">
+<form data-live class="row g-2 mb-3">
   <div class="col-12 col-md-4"><input class="form-control" name="q" value="{{ args.get('q','') }}" placeholder="รหัสนักศึกษา / ชื่อ / อีเมล"></div>
   <div class="col-6 col-md-2"><select class="form-select" name="type"><option value="">ทุกประเภท</option>
     {% for t in ['SCI','OTHER_MRU','EXTERNAL'] %}<option {% if args.get('type') == t %}selected{% endif %}>{{ t }}</option>{% endfor %}</select></div>
@@ -20,7 +20,7 @@
     {% for p in programs.values()|sort(attribute='id') %}<option value="{{ p.id }}" {% if args.get('program') == p.id %}selected{% endif %}>{{ p.id }} {{ p.name_th }}</option>{% endfor %}</select></div>
   <div class="col-6 col-md-2 form-check d-flex align-items-center gap-2 ps-4"><input class="form-check-input" type="checkbox" name="review" value="1" id="rv" {% if args.get('review') %}checked{% endif %}><label for="rv" class="form-check-label small">คิวรอตรวจ</label></div>
   <div class="col-6 col-md-2 form-check d-flex align-items-center gap-2 ps-4"><input class="form-check-input" type="checkbox" name="admins" value="1" id="ad" {% if args.get('admins') %}checked{% endif %}><label for="ad" class="form-check-label small">เฉพาะผู้ดูแลระบบ</label></div>
-  <div class="col-6 col-md-1 d-grid"><button class="btn btn-sta">กรอง</button></div>
+  <div class="live-btn col-6 col-md-1 d-grid"><button class="btn btn-sta">กรอง</button></div>
 </form>
 <div class="card"><div class="table-responsive"><table class="table table-sm table-hover mb-0">
   <thead><tr><th>รหัสนักศึกษา</th><th>ชื่อ-นามสกุล</th><th>ประเภท</th><th>สาขา</th><th>ชั้นปี</th><th>สถานะ</th><th></th></tr></thead>

@@ -1,5 +1,7 @@
 {% extends "base.html" %}
 {% import "macros.html" as m with context %}
+{% set today = cal_today %}
+{% import "calendar/_parts.html" as c with context %}
 {% block title %}หน้าหลัก{% endblock %}
 
 {% set reg_url = url_for('auth.register') if not me else url_for('team.index') %}
@@ -148,6 +150,30 @@
       </div>
     </div>
   </div>
+</section>
+
+<section class="mb-5" aria-labelledby="homeCal">
+  <div class="d-flex justify-content-between align-items-end mb-3">
+    <h2 class="home-h2 mb-0" id="homeCal">ปฏิทินกิจกรรม</h2>
+    <a href="{{ url_for('calendar.index') }}" class="more-link">ดูปฏิทินเต็ม <i class="bi bi-arrow-right"></i></a>
+  </div>
+  <div class="panel cal-panel"><div class="row g-3 g-lg-4">
+    <div class="col-lg-7">
+      <h3 class="home-h3 mb-2">{{ MONTHS[cal_today.month] }} {{ cal_today.year + 543 }}</h3>
+      {{ c.grid(weeks, cal_today.month, compact=True) }}
+    </div>
+    <div class="col-lg-5 up-col">
+      <h3 class="home-h3 mb-2">กำลังจะมาถึง</h3>
+      <div class="upcoming scroll-y" tabindex="0" role="region" aria-label="รายการที่กำลังจะมาถึง">
+        {% for x in upcoming %}
+        <div class="up-row"><div class="up-date"><b>{{ x.start.day }}</b><span>{{ SHORT[x.start.month] }}</span></div>
+          <div class="flex-grow-1" style="min-width:0">{{ c.chip(x, multi=False) }}
+            {% if x.days > 1 %}<div class="small text-secondary px-1">ถึง {{ x.end.day }} {{ SHORT[x.end.month] }} ({{ x.days }} วัน)</div>{% endif %}</div></div>
+        {% else %}{{ m.empty('ยังไม่มีรายการใน 60 วันนี้') }}{% endfor %}
+      </div>
+    </div>
+  </div></div>
+  {{ c.day_dialog(False, cal_today.year, cal_today.month) }}
 </section>
 
 {% if gallery %}

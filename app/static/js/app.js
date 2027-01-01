@@ -8,6 +8,172 @@
   }
   window.appToast = toast;
 
+  // ---------- กล่องแจ้งเตือน/ยืนยันของเว็บ ใช้แทน alert() และ confirm() ของเบราว์เซอร์ ----------
+  const DANGER = /ลบ|ล้าง|สละสิทธิ์|ถอน|ยกเลิก|ตัดจำหน่าย|สิ้นสุด|กู้คืนไม่ได้|ย้อนกลับ|ใช้ไม่ได้|เรียกคืนเองไม่ได้/;
+
+  function openDialog(msg, { ok = 'ยืนยัน', cancel = null, tone = 'ask' } = {}) {
+    // ประโยคแรก (ถึงเครื่องหมาย ?) เป็นหัวข้อ ที่เหลือเป็นคำอธิบาย
+    const cut = msg.search(/\?(\s|$)/);
+    const title = cut > 0 ? msg.slice(0, cut + 1) : msg;
+    const rest = cut > 0 ? msg.slice(cut + 1).trim() : '';
+    const icon = { ask: 'question-lg', danger: 'exclamation-lg', info: 'info-lg' }[tone];
+    const dlg = document.createElement('dialog');
+    dlg.className = `app-dialog app-dialog-sm is-${tone}`;
+    dlg.setAttribute('aria-labelledby', 'appDlgTitle');
+    dlg.innerHTML = `<form method="dialog"><div class="dlg-ico"><i class="bi bi-${icon}"></i></div>
+      <h1 class="dlg-title" id="appDlgTitle"></h1><p class="dlg-text"></p>
+      <div class="dlg-actions"><button class="btn btn-light btn-pill" value="cancel"></button>
+      <button class="btn btn-pill ${tone === 'danger' ? 'btn-danger' : 'btn-sta'}" value="ok"></button></div></form>`;
+    dlg.querySelector('.dlg-title').textContent = title;
+    const text = dlg.querySelector('.dlg-text');
+    if (rest) text.textContent = rest; else text.remove();
+    const [no, yes] = dlg.querySelectorAll('button');
+    yes.textContent = ok;
+    if (cancel) no.textContent = cancel; else no.remove();
+    (tone === 'danger' && cancel ? no : yes).autofocus = true;
+    document.body.append(dlg);
+    return new Promise((resolve) => {
+      dlg.addEventListener('close', () => { resolve(dlg.returnValue === 'ok'); dlg.remove(); });
+      dlg.showModal();
+    });
+  }
+  const appConfirm = (msg, opts) => openDialog(msg, { cancel: 'ยกเลิก', tone: DANGER.test(msg) ? 'danger' : 'ask', ...opts });
+  const appAlert = (msg) => openDialog(msg, { ok: 'ตกลง', tone: 'info' });
+  window.appConfirm = appConfirm;
+  window.appAlert = appAlert;
+  document.addEventListener('click', (e) => { e.target.closest('[data-dialog-close]')?.closest('dialog')?.close(); });
+
+  // ปฏิทิน: กดที่วันเพื่อดูรายการของวันนั้น
+  const calDay = document.getElementById('calDay');
+  if (calDay) {
+    document.addEventListener('click', (e) => {
+      const d = e.target.closest('[data-cal-day]');
+      if (!d) return;
+      calDay.querySelector('[data-cal-body]').replaceChildren(document.querySelector(`[data-cal-tpl="${d.dataset.calDay}"]`).content.cloneNode(true));
+      calDay.showModal();
+    });
+    if (!('closedBy' in HTMLDialogElement.prototype)) { // Safari: กดนอกกล่องเพื่อปิด
+      const outside = (e) => { const r = calDay.getBoundingClientRect(); return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom; };
+      let down = false;
+      calDay.addEventListener('pointerdown', (e) => { down = outside(e); });
+      calDay.addEventListener('pointerup', (e) => { if (down && outside(e)) calDay.close(); });
+    }
+  }
+
+  // ข้อความเตือนช่องที่กรอกไม่ครบ/ไม่ถูกต้อง แสดงใต้ช่อง แทนกล่องของเบราว์เซอร์
+  let firstBad = null;
+  const badText = (el) => {
+    const v = el.validity;
+    if (v.customError) return el.validationMessage;
+    if (v.valueMissing) {
+      if (el.type === 'checkbox') return 'กรุณาทำเครื่องหมายในช่องนี้';
+      if (el.type === 'file') return 'กรุณาเลือกไฟล์';
+      return el.type === 'radio' || el.tagName === 'SELECT' ? 'กรุณาเลือกคำตอบ' : 'กรุณากรอกช่องนี้';
+    }
+    if (v.typeMismatch) return el.type === 'email' ? 'รูปแบบอีเมลไม่ถูกต้อง' : 'รูปแบบลิงก์ไม่ถูกต้อง';
+    if (v.rangeUnderflow) return `ค่าต้องไม่น้อยกว่า ${el.min}`;
+    if (v.rangeOverflow) return `ค่าต้องไม่เกิน ${el.max}`;
+    if (v.tooShort) return `ต้องยาวอย่างน้อย ${el.minLength} ตัวอักษร`;
+    return el.title || 'ข้อมูลไม่ถูกต้อง';
+  };
+  const clearBad = (el) => {
+    const group = el.type === 'radio' && el.form ? [...el.form.querySelectorAll(`input[type=radio][name="${CSS.escape(el.name)}"]`)] : [el];
+    group.forEach((x) => { x.classList.remove('is-invalid'); x.removeAttribute('aria-invalid'); document.getElementById(x.dataset.badId)?.remove(); });
+  };
+  let badSeq = 0;
+  document.addEventListener('invalid', (e) => {
+    const el = e.target;
+    e.preventDefault();
+    const text = badText(el);
+    if (!firstBad) {
+      firstBad = el;
+      setTimeout(() => {
+        const t = firstBad; firstBad = null;
+        if (t.checkVisibility && !t.checkVisibility()) { appAlert(`ยังกรอกข้อมูลไม่ครบ: ${badText(t)}`); return; }
+        t.focus({ preventScroll: true });
+        t.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      });
+    }
+    // ปุ่มเลือก (radio) ชุดเดียวกันแสดงข้อความครั้งเดียว
+    if (el.type === 'radio' && el.form && el.form.querySelector(`input[name="${CSS.escape(el.name)}"]`) !== el) return;
+    clearBad(el);
+    const note = document.createElement('div');
+    note.className = 'field-bad'; note.id = `bad${++badSeq}`; note.textContent = text;
+    el.dataset.badId = note.id;
+    el.classList.add('is-invalid'); el.setAttribute('aria-invalid', 'true');
+    (el.closest('.input-group, .form-check, .choice-row') || el).after(note);
+  }, true);
+  ['input', 'change'].forEach((t) => document.addEventListener(t, (e) => { if (e.target.matches?.('input, select, textarea')) clearBad(e.target); }));
+
+  // ---------- ค้นหา/กรองทันที: ฟอร์ม data-live ดึงหน้าเดิมพร้อมตัวกรอง แล้วแทนที่ทุกส่วนรอบฟอร์ม ----------
+  const swapAround = (oldEl, newEl, oldForm, newForm) => {
+    if (oldEl === oldForm) return;
+    const a = [...oldEl.childNodes].find((n) => n.contains(oldForm));
+    const b = [...newEl.childNodes].find((n) => n.contains(newForm));
+    if (!a || !b) return;
+    while (oldEl.firstChild !== a) oldEl.firstChild.remove();
+    while (oldEl.lastChild !== a) oldEl.lastChild.remove();
+    while (newEl.firstChild !== b) a.before(newEl.firstChild);
+    while (b.nextSibling) oldEl.append(b.nextSibling);
+    swapAround(a, b, oldForm, newForm);
+  };
+  // ช่องนอกฟอร์มกรองที่พิมพ์ค้างไว้ (เช่น คะแนน) จะหายเมื่อเปลี่ยนตัวกรอง
+  const isDirty = (form) => [...document.querySelectorAll('main form[method="post"] :is(input, textarea, select)')].some((el) => {
+    if (form.contains(el) || el.type === 'hidden') return false;
+    if (el.type === 'checkbox' || el.type === 'radio') return el.checked !== el.defaultChecked;
+    if (el.tagName === 'SELECT') {
+      const o = [...el.options]; const d = o.findIndex((x) => x.defaultSelected);
+      return el.selectedIndex !== Math.max(0, d);
+    }
+    return el.type === 'file' ? el.files.length > 0 : el.value !== el.defaultValue;
+  });
+  const liveForms = [...document.querySelectorAll('form[data-live]')];
+  liveForms.forEach((form, idx) => {
+    form.classList.add('live-on');
+    const main = form.closest('main');
+    const say = document.createElement('div');
+    say.className = 'visually-hidden'; say.setAttribute('role', 'status'); document.body.append(say);
+    let timer = null; let ctl = null; let asking = false; let last = new URLSearchParams(new FormData(form)).toString();
+    const run = async () => {
+      clearTimeout(timer);
+      const params = new URLSearchParams([...new FormData(form)].filter(([, v]) => v !== ''));
+      const key = params.toString();
+      if (key === last || asking) return;
+      if (isDirty(form)) {
+        asking = true;
+        const go = await appConfirm('มีข้อมูลที่ยังไม่ได้บันทึกในหน้านี้ กรองต่อ? ข้อมูลที่กรอกค้างไว้จะหาย', { tone: 'danger', ok: 'กรองต่อ' });
+        asking = false;
+        if (!go) return;
+      }
+      last = key;
+      ctl?.abort(); ctl = new AbortController();
+      const url = new URL(form.action || location.href, location.href);
+      url.search = key; url.hash = '';
+      main.setAttribute('aria-busy', 'true');
+      try {
+        const r = await fetch(url, { credentials: 'same-origin', signal: ctl.signal });
+        if (!r.ok || r.redirected) { location.href = url; return; }
+        const doc = new DOMParser().parseFromString(await r.text(), 'text/html');
+        const other = doc.querySelectorAll('form[data-live]')[idx];
+        if (!other) { location.href = url; return; }
+        swapAround(main, other.closest('main'), form, other);
+        history.replaceState(null, '', url);
+        main.removeAttribute('aria-busy');
+        say.textContent = ''; setTimeout(() => { say.textContent = 'อัปเดตผลการค้นหาแล้ว'; }, 50);
+      } catch (err) {
+        if (err.name === 'AbortError') return;
+        main.removeAttribute('aria-busy');
+        last = null;
+        toast('โหลดผลไม่สำเร็จ ลองใหม่อีกครั้ง');
+      }
+    };
+    form.addEventListener('input', (e) => {
+      clearTimeout(timer);
+      timer = setTimeout(run, e.target.matches('input:not([type=checkbox])') ? 400 : 0);
+    });
+    form.addEventListener('submit', (e) => { e.preventDefault(); run(); });
+  });
+
   // ปุ่มคัดลอกข้อมูล: ดึงข้อมูลชุดเดียวกับไฟล์ส่งออก แล้วใส่คลิปบอร์ด (หัวข้อ 8)
   document.addEventListener('click', async (e) => {
     const btn = e.target.closest('[data-copy-url]');
@@ -47,8 +213,17 @@
   // ยืนยันก่อนส่งฟอร์มที่สำคัญ
   document.addEventListener('submit', (e) => {
     const f = e.target;
-    const msg = f.dataset.confirm || e.submitter?.dataset.confirm;
-    if (msg && !window.confirm(msg)) e.preventDefault();
+    const btn = e.submitter;
+    const msg = f.dataset.confirm || btn?.dataset.confirm;
+    if (!msg || e.defaultPrevented) return;
+    if (f.dataset.confirmed) { delete f.dataset.confirmed; return; }
+    e.preventDefault();
+    appConfirm(msg).then((ok) => {
+      if (!ok) return;
+      f.dataset.confirmed = '1';
+      f.requestSubmit(btn && btn.form === f ? btn : undefined);
+      delete f.dataset.confirmed;
+    });
   });
 
   // ตรวจรหัสนักศึกษาสด (หน้า ลงทะเบียน)
@@ -104,7 +279,7 @@
     if (!(input instanceof HTMLInputElement) || input.type !== 'file' || !input.files.length) return;
     const maxFiles = parseInt(input.dataset.maxFiles || '0', 10);
     if (maxFiles && input.files.length > maxFiles) {
-      alert(`เลือกได้ไม่เกิน ${maxFiles} ไฟล์`);
+      appAlert(`เลือกได้ไม่เกิน ${maxFiles} ไฟล์`);
       input.value = '';
       return;
     }
@@ -112,7 +287,7 @@
     for (const f of input.files) {
       const out = await resizeImage(f);
       if (out.size > maxMB * 1024 * 1024) {
-        alert(`ไฟล์ ${f.name} ใหญ่เกิน ${maxMB} MB`);
+        appAlert(`ไฟล์ ${f.name} ใหญ่เกิน ${maxMB} MB`);
         input.value = '';
         input.dispatchEvent(new Event('change', { bubbles: true }));
         return;
@@ -152,7 +327,7 @@
         x = (S - im.width * k) / 2; y = (S - im.height * k) / 2;
         draw();
       };
-      im.onerror = () => { URL.revokeObjectURL(url); alert('เปิดรูปนี้ไม่ได้ กรุณาใช้ไฟล์ JPG, PNG หรือ WebP'); input.value = ''; };
+      im.onerror = () => { URL.revokeObjectURL(url); appAlert('เปิดรูปนี้ไม่ได้ กรุณาใช้ไฟล์ JPG, PNG หรือ WebP'); input.value = ''; };
       im.src = url;
     });
     let last = 1;
@@ -183,7 +358,7 @@
     });
   }
 
-  // ---------- แถบบนสุด: ปรับขนาดตัวอักษร + เปลี่ยนภาษา (จำค่าไว้ใน localStorage) ----------
+  // ---------- ปรับขนาดตัวอักษร + เปลี่ยนภาษา (จำค่าไว้ใน localStorage) ----------
   const root = document.documentElement;
   const store = {
     get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
@@ -232,6 +407,18 @@
     const langBtn = e.target.closest('button[data-lang]');
     if (langBtn) { store.set('sta-lang', langBtn.dataset.lang); applyLang(langBtn.dataset.lang); }
   });
+
+  // แถบลอยริมซ้าย: บนจอแคบกดเพื่อกาง กดที่อื่นหรือ Esc เพื่อพับ
+  const tools = document.getElementById('viewTools');
+  if (tools) {
+    const toggle = tools.querySelector('.vt-toggle');
+    const setOpen = (on) => { tools.classList.toggle('open', on); toggle.setAttribute('aria-expanded', on); };
+    toggle.addEventListener('click', () => { setOpen(true); tools.querySelector('.vt-btn.active')?.focus(); });
+    document.addEventListener('click', (e) => { if (!tools.contains(e.target)) setOpen(false); });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && tools.classList.contains('open')) { setOpen(false); toggle.focus(); }
+    });
+  }
 
   window.postJSON =(url, data) => fetch(url, {
     method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf }, body: JSON.stringify(data),

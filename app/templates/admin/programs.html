@@ -4,10 +4,10 @@
 {% block content %}
 {% call m.page_header('ตารางสาขาและรหัสระดับ', 'รหัสสาขาเก็บเป็นข้อความ 2 หลัก (รักษาศูนย์นำหน้า)') %}{% endcall %}
 <div class="row g-3">
-<div class="col-lg-8"><div class="card"><table class="table table-sm mb-0">
+<div class="col-lg-8"><div class="card"><div class="table-responsive"><table class="table table-sm mb-0">
   <thead><tr><th>รหัส</th><th>สาขาวิชา</th><th>ชื่อเดิม</th><th>คณะวิทย์ฯ</th><th>รับถึงปี</th><th></th></tr></thead><tbody>
   {% for p in items %}<tr><td>{{ p.id }}</td><td>{{ p.name_th }}</td><td class="small">{{ (p.former_names or [])|join(', ') }}</td><td>{{ '✓' if p.is_science_faculty else '' }}</td><td>{{ p.admitting_until or '-' }}</td>
-    <td><a class="btn btn-sm btn-outline-secondary" href="?edit={{ p.id }}">แก้ไข</a></td></tr>{% endfor %}</tbody></table></div>
+    <td><a class="btn btn-sm btn-outline-secondary" href="?edit={{ p.id }}">แก้ไข</a></td></tr>{% endfor %}</tbody></table></div></div>
   <div class="card mt-3"><div class="card-header">รหัสระดับ/ประเภทหลักสูตร</div><table class="table table-sm mb-0"><thead><tr><th>รหัส</th><th>ความหมาย</th><th>ระยะเวลา (ปี)</th><th>เริ่มนับชั้นปี</th></tr></thead>
     <tbody>{% for l in levels %}<tr><td>{{ l.id }}</td><td>{{ l.name }}</td><td>{{ l.duration_years }}</td><td>ปี {{ 1 + l.start_year_offset }}</td></tr>{% endfor %}</tbody></table></div></div>
 <div class="col-lg-4"><div class="card"><div class="card-header">{{ 'แก้ไข' if edit else 'เพิ่ม' }}สาขา</div><div class="card-body">

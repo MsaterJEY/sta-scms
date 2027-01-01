@@ -40,7 +40,7 @@
 {% for division, items in groups.items() %}
 <div class="card mb-3">
   <div class="card-header bg-sta text-white"><i class="bi bi-building me-1"></i>{{ division }}</div>
-  <ul class="list-group list-group-flush">
+  <ul class="list-group list-group-flush no-scroll">
     {% for p in items %}
     <li class="list-group-item {% if p.block %}bg-light{% endif %}">
       <div class="d-flex flex-wrap justify-content-between gap-3">
@@ -63,14 +63,8 @@
           {% if p.full %}<span class="badge text-bg-danger"><i class="bi bi-slash-circle"></i> รับครบ</span>
           {% else %}<div class="fw-bold text-sta fs-5">{{ p.tally.count }}<span class="small text-secondary fw-normal">/{{ p.quota }}</span></div>{% endif %}
           {% if can_apply and not p.block %}
-          <form method="post" action="{{ url_for('team.apply', pid=p.id) }}" class="mt-2 d-flex flex-column align-items-end gap-1"
-                data-confirm="ยืนยันสมัครตำแหน่ง &quot;{{ p.name }}&quot; ({{ division }}) ใช่หรือไม่?">{{ m.csrf() }}
-            {% if p.need_gender %}
-            <select class="form-select form-select-sm" name="gender" required aria-label="เพศ" style="width:auto">
-              <option value="">ระบุเพศ</option>{% for k, l in TEAM_GENDERS.items() %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select>
-            {% endif %}
-            <button class="btn btn-sm btn-sta">สมัครตำแหน่งนี้ <i class="bi bi-arrow-right"></i></button>
-          </form>
+          <button type="button" class="btn btn-sm btn-sta mt-2" data-apply="{{ url_for('team.apply', pid=p.id) }}" data-name="{{ p.name }}"
+                  data-division="{{ division }}" {% if p.need_gender %}data-gender="1"{% endif %}>สมัครตำแหน่งนี้ <i class="bi bi-arrow-right"></i></button>
           {% endif %}
         </div>
       </div>
@@ -79,4 +73,59 @@
   </ul>
 </div>
 {% else %}{{ m.empty('ยังไม่มีตำแหน่งที่เปิดรับ') }}{% endfor %}
+
+{% if can_apply %}
+<dialog class="app-dialog" id="applyDialog" aria-labelledby="applyTitle">
+  <form method="post">{{ m.csrf() }}
+    <div class="dlg-ico"><i class="bi bi-person-check"></i></div>
+    <h1 class="dlg-title" id="applyTitle">สมัครตำแหน่ง <span data-apply-name></span></h1>
+    <p class="dlg-text" data-apply-division></p>
+    <div class="dlg-field" data-apply-gender hidden>
+      <label class="form-label" for="applyGender">เพศ (ตำแหน่งนี้กำหนดเงื่อนไขเรื่องเพศ)</label>
+      <select class="form-select" id="applyGender" name="gender" disabled required>
+        <option value="">ระบุเพศ</option>{% for k, l in TEAM_GENDERS.items() %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select>
+    </div>
+    <fieldset class="dlg-field">
+      <legend class="form-label fs-6">คุณเป็นแกนนำ คณะกรรมการ หรืออนุกรรมการของชมรมจิตอาสาด้วยหรือไม่?</legend>
+      <div class="choice-row">
+        <label class="choice"><input type="radio" name="volunteer" value="no" required><span>ไม่</span></label>
+        <label class="choice"><input type="radio" name="volunteer" value="yes" required><span>ใช่</span></label>
+      </div>
+    </fieldset>
+    <div class="dlg-warn" data-apply-warn role="status" hidden>
+      <p class="mb-2"><i class="bi bi-exclamation-triangle-fill me-1"></i>หากคุณยินยอมที่จะสมัครทีมงานในกิจกรรมนี้ <b>คุณจะไม่ได้รับชั่วโมงกิจกรรม</b> เนื่องจากรายชื่อคุณอยู่กับชมรมจิตอาสา</p>
+      <div class="form-check mb-0"><input class="form-check-input" type="checkbox" name="accept_no_hours" value="1" id="applyAccept" disabled required>
+        <label class="form-check-label" for="applyAccept">รับทราบและยินยอม</label></div>
+    </div>
+    <div class="dlg-actions">
+      <button type="button" class="btn btn-light btn-pill" data-dialog-close>ยกเลิก</button>
+      <button class="btn btn-sta btn-pill">ยืนยันสมัคร</button>
+    </div>
+  </form>
+</dialog>
+{% endif %}
 {% endblock %}
+{% block scripts %}{% if can_apply %}<script>
+(function () {
+  var dlg = document.getElementById('applyDialog'), form = dlg.querySelector('form');
+  var q = function (s) { return dlg.querySelector(s); };
+  function sync() {
+    var yes = (form.querySelector('[name=volunteer]:checked') || {}).value === 'yes';
+    q('[data-apply-warn]').hidden = !yes;
+    q('#applyAccept').disabled = !yes;
+  }
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-apply]');
+    if (!b) return;
+    form.reset();
+    form.action = b.dataset.apply;
+    q('[data-apply-name]').textContent = '"' + b.dataset.name + '"';
+    q('[data-apply-division]').textContent = b.dataset.division;
+    q('[data-apply-gender]').hidden = !b.dataset.gender;
+    q('#applyGender').disabled = !b.dataset.gender;
+    sync();
+    dlg.showModal();
+  });
+  form.addEventListener('change', sync);
+})();
+</script>{% endif %}{% endblock %}

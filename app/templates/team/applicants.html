@@ -36,7 +36,7 @@
     {% else %}<tr><td colspan="4">{{ m.empty('ยังไม่มีตำแหน่ง') }}</td></tr>{% endfor %}
     </tbody></table></div></div>
 
-<form class="row g-2 mb-2">
+<form data-live class="row g-2 mb-2">
   <div class="col-12 col-md-3"><input class="form-control" name="q" value="{{ filters.q }}" placeholder="ค้นหาชื่อ / รหัสนักศึกษา..." aria-label="ค้นหา"></div>
   <div class="col-6 col-md-2"><select class="form-select" name="status" aria-label="สถานะ"><option value="">สถานะทั้งหมด</option>
     <option value="active" {% if filters.status == 'active' %}selected{% endif %}>ทุกสถานะ ยกเว้นไม่ผ่าน</option>
@@ -47,7 +47,7 @@
     {% for p in positions %}<option value="{{ p.id }}" {% if filters.pos == p.id %}selected{% endif %}>{{ p.name }}</option>{% endfor %}</select></div>
   <div class="col-6 col-md-2"><select class="form-select" name="sort" aria-label="เรียงลำดับ">
     {% for k, l in [('latest', 'เรียงล่าสุด'), ('oldest', 'เรียงเก่าสุด'), ('name', 'เรียงชื่อ ก-ฮ')] %}<option value="{{ k }}" {% if sort == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
-  <div class="col-12 col-md-1 d-grid"><button class="btn btn-sta">กรอง</button></div>
+  <div class="live-btn col-12 col-md-1 d-grid"><button class="btn btn-sta">กรอง</button></div>
 </form>
 
 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
@@ -67,7 +67,8 @@
   <tr>
     <td><span class="fw-semibold">{{ a.full_name }}</span>
       {% if a.member_type %}<span class="badge text-bg-light">{{ TEAM_MEMBERS[a.member_type] }}</span>{% endif %}
-      {% if a.added_by %}<span class="badge text-bg-info" title="แอดมินเพิ่มเอง">คนนอก</span>{% endif %}</td>
+      {% if a.added_by %}<span class="badge text-bg-info" title="แอดมินเพิ่มเอง">คนนอก</span>{% endif %}
+      {% if a.no_hours %}<span class="badge text-bg-warning" title="สมาชิกชมรมจิตอาสา ยินยอมแล้ว">ไม่ได้ชั่วโมง</span>{% endif %}</td>
     <td>{{ a.student_code or '-' }}</td><td>{{ a.year_level or '-' }}</td><td class="small">{{ a.home_division }}</td>
     <td>{{ a.position_name }}<div class="small text-secondary">{{ a.division_name }}</div></td>
     <td><span class="badge text-bg-{{ st[1] }}">{{ st[0] }}</span></td>

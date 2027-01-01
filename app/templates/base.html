@@ -35,26 +35,6 @@
   </ul>
 </li>
 {% endmacro %}
-<div class="topline small">
-  <div class="container-xl d-flex flex-wrap align-items-center justify-content-between gap-2">
-    <div class="d-flex flex-wrap align-items-center column-gap-3">
-      {% if config.CONTACT_EMAIL %}<a href="mailto:{{ config.CONTACT_EMAIL }}"><i class="bi bi-envelope me-1"></i>{{ config.CONTACT_EMAIL }}</a>{% endif %}
-      {% if config.CONTACT_PHONE %}<a href="tel:{{ config.CONTACT_PHONE|replace('-', '') }}"><i class="bi bi-telephone me-1"></i>{{ config.CONTACT_PHONE }}</a>{% endif %}
-    </div>
-    <div class="d-flex align-items-center gap-2">
-      <div class="btn-group btn-group-sm" role="group" aria-label="ปรับขนาดตัวอักษร">
-        <button type="button" class="btn btn-topline" data-fs="s" title="ตัวอักษรเล็ก" aria-label="ตัวอักษรเล็ก"><span style="font-size:.75em">ก</span></button>
-        <button type="button" class="btn btn-topline" data-fs="m" title="ตัวอักษรปกติ" aria-label="ตัวอักษรปกติ">ก</button>
-        <button type="button" class="btn btn-topline" data-fs="l" title="ตัวอักษรใหญ่" aria-label="ตัวอักษรใหญ่"><span style="font-size:1.25em">ก</span></button>
-      </div>
-      <div class="btn-group btn-group-sm" role="group" aria-label="เปลี่ยนภาษา">
-        <button type="button" class="btn btn-topline" data-lang="th">TH</button>
-        <button type="button" class="btn btn-topline" data-lang="en">EN</button>
-      </div>
-    </div>
-  </div>
-</div>
-
 {% set portal = site_mode == 'system' %}
 {% set staff_menu = me and (can('rec.approve') or can('eqp.self_approve') or can('eqp.manage') or can('ann.manage') or can('ann.draft') or can('faq.manage') or can('report.view') or can('eqp.report') or can('delegation.manage') or can('doc.upload') or can('team.manage') or can('team.delete') or 'BOARD' in my_roles or 'COMM' in my_roles or 'SUBCOMM' in my_roles or 'ADVISOR' in my_roles) %}
 {% if portal %}
@@ -101,6 +81,7 @@
       <ul class="navbar-nav nav-pills ms-auto align-items-lg-center gap-lg-1">
         <li class="nav-item"><a class="nav-link {% if request.endpoint == 'public.home' %}active{% endif %}" href="{{ url_for('public.home') }}" data-i18n="nav.home">หน้าหลัก</a></li>
         <li class="nav-item"><a class="nav-link {% if request.endpoint in ('public.news', 'public.news_detail') %}active{% endif %}" href="{{ url_for('public.news') }}">ข่าวประกาศ</a></li>
+        <li class="nav-item"><a class="nav-link {% if request.endpoint == 'calendar.index' %}active{% endif %}" href="{{ url_for('calendar.index') }}">ปฏิทิน</a></li>
         <li class="nav-item"><a class="nav-link {% if request.endpoint == 'org.index' %}active{% endif %}" href="{{ url_for('org.index') }}">โครงสร้างองค์กร</a></li>
         <li class="nav-item"><a class="nav-link {% if request.endpoint == 'public.faq' %}active{% endif %}" href="{{ url_for('public.faq') }}">คำถามที่พบบ่อย</a></li>
         <li class="nav-item d-none d-lg-block"><span class="nav-sep"></span></li>
@@ -117,6 +98,12 @@
 </nav>
 {% endif %}
 
+{% if not portal %}
+<div class="view-tools" id="viewTools">
+  <button type="button" class="vt-toggle" aria-expanded="false" aria-controls="viewToolsPanel" aria-label="ขนาดตัวอักษรและภาษา" title="ขนาดตัวอักษรและภาษา"><span aria-hidden="true">ก</span><i class="bi bi-translate" aria-hidden="true"></i></button>
+  <div class="vt-panel" id="viewToolsPanel">{% include "_view_tools.html" %}</div>
+</div>
+{% endif %}
 {% block hero %}{% endblock %}
 {% if portal %}<div class="portal">
 {% include "_sidebar.html" %}
@@ -127,7 +114,7 @@
   {% endif %}
   {% with msgs = get_flashed_messages(with_categories=true) %}
     {% for cat, m in msgs %}
-    <div class="alert alert-{{ cat }} alert-dismissible fade show" role="alert">{{ m }}
+    <div class="alert alert-{{ cat }} alert-dismissible fade show flash" role="alert"><i class="bi bi-{{ {'success': 'check-circle-fill', 'danger': 'x-octagon-fill', 'warning': 'exclamation-triangle-fill'}.get(cat, 'info-circle-fill') }} flash-ico" aria-hidden="true"></i><span>{{ m }}</span>
       <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="ปิด"></button></div>
     {% endfor %}
   {% endwith %}

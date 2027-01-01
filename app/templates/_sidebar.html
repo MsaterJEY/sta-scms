@@ -37,6 +37,7 @@
       {{ item('dashboard.index', 'house', 'ภาพรวมของฉัน') }}
       {{ item('auth.profile', 'person', 'ข้อมูลส่วนตัว') }}
       {{ item('dashboard.notifications', 'bell', 'การแจ้งเตือน', badge=unread_count or None) }}
+      {{ item('calendar.index', 'calendar3', 'ปฏิทินกิจกรรม') }}
       {% if line_on %}{{ item('line.settings', 'line', 'แจ้งเตือนทาง LINE') }}{% endif %}
     {% endcall %}
 
@@ -114,5 +115,5 @@
     {% endcall %}
 
   </nav>
-  <div class="side-foot"><a href="{{ url_for('public.home') }}"><i class="bi bi-globe2 me-1"></i>หน้าเว็บไซต์สโมสร</a><div class="mt-1">STA-SCMS · {{ SYSTEM_NAME }}</div></div>
+  <div class="side-foot"><div class="vt-row">{% include "_view_tools.html" %}</div><a href="{{ url_for('public.home') }}"><i class="bi bi-globe2 me-1"></i>หน้าเว็บไซต์สโมสร</a><div class="mt-1">STA-SCMS · {{ SYSTEM_NAME }}</div></div>
 </div>

@@ -74,14 +74,17 @@ with app.app_context():
     check(pub.get("/setup").status_code == 404, "setup hidden without token")
 
     print("== register + student code parsing")
+    pub.post("/register", data={"mode": "student", "student_code": "406765007", "first_name": "สมชาย", "last_name": "ใจดี",
+                                "email": "s7@demo.local", "password": PW, "password2": PW, "consent": "1"})
+    check(not repo().where("users", email="s7@demo.local"), "register needs a gender choice")
     r = pub.post("/register", data={"mode": "student", "student_code": "406765007", "first_name": "สมชาย", "last_name": "ใจดี",
-                                    "email": "s7@demo.local", "password": PW, "password2": PW, "consent": "1"})
+                                    "gender": "N", "email": "s7@demo.local", "password": PW, "password2": PW, "consent": "1"})
     check(r.status_code == 302, "register SCI")
     u7 = repo().where("users", student_code="406765007")[0]
     check(u7["account_type"] == "SCI" and u7["year_level"] == 3 and u7["program_code"] == "65", "parse 406765007 -> SCI ปี 3 สาขา 65")
     u_other = repo().where("users", student_code="406111011")[0]
     check(u_other["account_type"] == "OTHER_MRU", "406111011 -> OTHER_MRU")
-    r = pub.post("/register", data={"mode": "external", "first_name": "a", "last_name": "b", "email": "x@x.com",
+    r = pub.post("/register", data={"mode": "external", "first_name": "a", "last_name": "b", "gender": "M", "email": "x@x.com",
                                     "password": PW, "password2": PW, "consent": "1"})
     check(not repo().where("users", email="x@x.com"), "external registration blocked by default")
 
@@ -660,19 +663,19 @@ with app.app_context():
     check(guest.get(f"/team/{tid}").status_code == 302, "guest must log in to see/apply")
     check(guest.post(f"/team/position/{tp['id']}/apply").status_code == 302 and not repo().where("team_applications", event_id=tid),
           "guest cannot apply")
-    ph.post(f"/team/position/{tp['id']}/apply", data={})
+    ph.post(f"/team/position/{tp['id']}/apply", data={"volunteer": "no"})
     check(not repo().where("team_applications", event_id=tid), "gender required for gender-limited position")
     acv = client_for("406765009")
-    acv.post(f"/team/position/{tp['id']}/apply", data={"gender": "M"})
+    acv.post(f"/team/position/{tp['id']}/apply", data={"gender": "M", "volunteer": "no"})
     check(not repo().where("team_applications", event_id=tid), "other division blocked by restriction")
-    ph.post(f"/team/position/{tp['id']}/apply", data={"gender": "M"})
+    ph.post(f"/team/position/{tp['id']}/apply", data={"gender": "M", "volunteer": "no"})
     tapps = repo().where("team_applications", event_id=tid)
     check(len(tapps) == 1 and tapps[0]["member_type"] == "COMM" and tapps[0]["home_division_id"] == "ADMIN", "member applies")
     ph_id = repo().where("users", student_code="406765006")[0]["id"]
     conf = [n for n in repo().where("notifications", user_id=ph_id) if "สมัครทีมงานสำเร็จ: งานทดสอบทีม" in n["title"]]
     check(len(conf) == 1 and "พิธีกร" in conf[0]["body"], "applicant gets a success confirmation for the application")
-    ph.post(f"/team/position/{tp['id']}/apply", data={})
-    eqh.post(f"/team/position/{tp['id']}/apply", data={"gender": "M"})
+    ph.post(f"/team/position/{tp['id']}/apply", data={"volunteer": "no"})
+    eqh.post(f"/team/position/{tp['id']}/apply", data={"gender": "M", "volunteer": "no"})
     check(len(repo().where("team_applications", event_id=tid)) == 1, "duplicate and over-quota applications rejected")
     ph.post(f"/team/application/{tapps[0]['id']}/status", data={"action": "APPROVED"})
     check(repo().get("team_applications", tapps[0]["id"])["status"] == "APPROVED", "approve applicant")
@@ -1246,8 +1249,9 @@ with app.app_context():
     check(ros["406765555"]["user_id"] is None, "member without an account waits for registration")
     newc = app.test_client()
     newc.post("/register", data={"mode": "student", "student_code": "406765555", "first_name": "ใหม่", "last_name": "ยังไม่สมัคร",
-                                 "email": "new555@demo.local", "password": PW, "password2": PW, "consent": "1"})
+                                 "gender": "F", "email": "new555@demo.local", "password": PW, "password2": PW, "consent": "1"})
     new_u = repo().where("users", student_code="406765555")[0]
+    check(new_u["gender"] == "F", "gender saved at registration")
     check(repo().where("position_holders", user_id=new_u["id"], position_id="SUB_PR", status="ACTIVE")
           and repo().get("member_roster", ros["406765555"]["id"])["user_id"] == new_u["id"], "position attaches when the member registers")
     check("อนุกรรมการ" in newc.get("/team/my").get_data(as_text=True), "team recruitment recognises the imported member")
@@ -1602,6 +1606,55 @@ with app.app_context():
     finally:
         dbmod._repo = real
         app.config["DB_BACKEND"] = "local"
+
+    print("== calendar + volunteer club")
+    from datetime import date as _d
+    from app.views.calendar import holidays as _hol
+    h27 = dict((d, n) for d, n in _hol(2027))
+    check(h27.get(_d(2027, 12, 6)) == "ชดเชยวันพ่อแห่งชาติ" and h27.get(_d(2027, 5, 3)) == "ชดเชยวันแรงงานแห่งชาติ"
+          and _d(2027, 10, 25) in h27, "holidays on weekends get substitution days")
+    check([d for d, n in _hol(2024) if n == "ชดเชยวันสงกรานต์"] == [_d(2024, 4, 16)], "songkran gets one substitution day")
+    gcal = app.test_client()
+    check("วันมาฆบูชา" in get_ok(gcal, "/calendar/?y=2027&m=2").get_data(as_text=True), "guest sees holidays")
+    get_ok(gcal, "/calendar/?y=abc&m=99&view=list")
+    acal = app.test_client()
+    acal.post("/login", data={"identifier": "admin@demo.local", "password": PW})
+    check(gcal.post("/calendar/entry", data={"title": "x", "start_date": "2027-02-10"}).status_code in (302, 403)
+          and not repo().all("calendar_entries"), "guest cannot add calendar entry")
+    acal.post("/calendar/entry", data={"title": "ค่ายทดสอบปฏิทิน", "kind": "EVENT", "start_date": "2027-02-10", "end_date": "2027-02-17"})
+    ce = repo().all("calendar_entries")[0]
+    pg = gcal.get("/calendar/?y=2027&m=2&view=list").get_data(as_text=True)
+    check("ค่ายทดสอบปฏิทิน" in pg and "วันที่ 2/8" in pg, "entry shows on every day with day counter")
+    acal.post("/calendar/entry", data={"id": ce["id"], "title": "ผิด", "start_date": "2027-02-10", "end_date": "2027-02-01"})
+    check(repo().get("calendar_entries", ce["id"])["title"] == "ค่ายทดสอบปฏิทิน", "end before start rejected")
+    get_ok(acal, f"/calendar/?edit={ce['id']}")
+    acal.post("/calendar/entry", data={"id": ce["id"], "action": "delete"})
+    check(not repo().all("calendar_entries"), "entry deleted")
+    repo().set("team_events", "vev", {"title": "งานจิตอาสา", "status": "OPEN", "start_date": "2027-02-03", "created_at": "2027"})
+    repo().set("team_positions", "vpos", {"event_id": "vev", "name": "สวัสดิการ", "quota": 5, "gender": "ANY", "applicant_type": "ALL", "created_at": "2027"})
+    check("งานจิตอาสา" in gcal.get("/calendar/?y=2027&m=2").get_data(as_text=True), "team event shows in calendar")
+    from app.views.team import member_info as _mi
+    vu = next(u for u in repo().all("users") if u.get("status") == "ACTIVE" and u.get("student_code") and _mi(u)["type"]
+              and not u.get("must_change_password"))
+    vc = app.test_client()
+    with vc.session_transaction() as ss, client_for("406765001").session_transaction() as src:
+        ss.update({k: (vu["id"] if v == repo().where("users", student_code="406765001")[0]["id"] else v) for k, v in src.items()})
+    n = lambda: len(repo().where("team_applications", event_id="vev"))
+    vc.post("/team/position/vpos/apply", data={})
+    check(n() == 0, "volunteer question must be answered")
+    vc.post("/team/position/vpos/apply", data={"volunteer": "yes"})
+    check(n() == 0, "club member must accept no hours")
+    check("applyDialog" in vc.get("/team/vev").get_data(as_text=True), "apply dialog on page")
+    vc.post("/team/position/vpos/apply", data={"volunteer": "yes", "accept_no_hours": "1"})
+    check(n() == 1 and repo().where("team_applications", event_id="vev")[0]["no_hours"] is True, "club member applies without hours")
+    from app.views.activities import recompute_hours as _rh
+    repo().set("activity_sessions", "vs", {"activity_id": "vact", "start_at": "2027-02-03T09:00", "end_at": "2027-02-03T12:00"})
+    repo().set("attendance", "vs_vu", {"session_id": "vs", "activity_id": "vact", "user_id": "vu"})
+    _rh("vu", "vact")
+    check(repo().get("activity_hours", "vact_vu")["hours"] == 3, "normal staff gets hours")
+    repo().set("activity_staff", "vst", {"activity_id": "vact", "user_id": "vu", "no_hours": True})
+    _rh("vu", "vact")
+    check(repo().get("activity_hours", "vact_vu")["hours"] == 0, "club member gets no hours")
 
 print()
 print("FAILED:" if FAILS else "ALL PASSED", len(FAILS))

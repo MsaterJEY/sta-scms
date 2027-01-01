@@ -51,12 +51,6 @@ html[data-fs="s"] { font-size: 14px; }
 html[data-fs="l"] { font-size: 18px; }
 
 /* ---------- Top Header: อีเมล/เบอร์โทร + เครื่องมือ ---------- */
-.topline { background: var(--sta-primary-dark); color: #dbe9e1; padding: .3rem 0; }
-.topline a { color: inherit; text-decoration: none; }
-.topline a:hover { color: #fff; }
-.btn-topline { color: #dbe9e1; border: 1px solid rgba(255,255,255,.3); padding: .1rem .55rem; line-height: 1.4; min-width: 2rem; }
-.btn-topline:hover, .btn-topline:focus-visible { color: #fff; background: rgba(255,255,255,.14); border-color: rgba(255,255,255,.5); }
-.btn-topline.active { background: #fff !important; color: var(--sta-primary-dark) !important; border-color: #fff !important; font-weight: 600; }
 
 /* ---------- Top Bar: โลโก้ + ชื่อ + เมนู ---------- */
 .topbar { background: #fff; padding-top: .45rem; padding-bottom: .45rem; }
@@ -629,3 +623,172 @@ body > .site-footer { flex-shrink: 0; }
 .hero-bg-layer::after { content: ""; position: absolute; inset: 0; background: linear-gradient(135deg, rgba(6, 75, 53, var(--hero-dim, .55)) 0%, rgba(22, 122, 81, var(--hero-dim, .55)) 100%); }
 .temp-pw { font-size: 1.35rem; letter-spacing: .08em; background: #fff; color: var(--sta-primary); padding: .25rem .7rem; border-radius: .5rem; border: 1px dashed #9CC9A9; user-select: all; }
 .tk-new { background: #EEF7F0; }
+
+/* ---------- กล่องแจ้งเตือน/ยืนยันของเว็บ (แทน alert/confirm ของเบราว์เซอร์) ---------- */
+.app-dialog { border: 0; padding: 1.75rem; width: min(32rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); border-radius: 1.5rem; background: #fff; color: var(--sta-text); box-shadow: 0 24px 64px rgba(6, 75, 53, .28); }
+.app-dialog-sm { width: min(25rem, calc(100vw - 2rem)); text-align: center; }
+dialog:modal { overscroll-behavior: contain; }
+dialog::backdrop { background: rgba(6, 45, 32, .5); backdrop-filter: blur(3px); overflow: hidden; overscroll-behavior: contain; }
+.dlg-ico { width: 3.75rem; height: 3.75rem; margin: 0 auto 1rem; border-radius: 50%; background: var(--sta-soft); color: var(--sta-secondary); display: flex; align-items: center; justify-content: center; font-size: 1.75rem; }
+.is-danger .dlg-ico { background: #FCE9E7; color: #A6332A; }
+.is-info .dlg-ico { background: #FFF5D5; color: #886C17; }
+.dlg-title { font-size: 1.2rem; font-weight: 700; margin: 0; overflow-wrap: anywhere; text-wrap: balance; }
+#applyDialog .dlg-title, #applyDialog .dlg-text { text-align: center; }
+.dlg-text { color: #5c6b63; margin: .4rem 0 0; overflow-wrap: anywhere; }
+.dlg-field { margin-top: 1rem; }
+.dlg-warn { margin-top: 1rem; padding: .9rem 1rem; border-radius: .85rem; background: #FFF5D5; color: #6b5410; }
+.dlg-actions { display: flex; gap: .6rem; margin-top: 1.5rem; }
+.dlg-actions .btn { flex: 1; min-height: 2.75rem; }
+.choice-row { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; }
+.choice { position: relative; cursor: pointer; }
+.choice input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; cursor: pointer; }
+.choice span { display: block; text-align: center; padding: .65rem; border: 1px solid #d3dcd6; border-radius: .85rem; font-weight: 500; transition: background .15s, border-color .15s; }
+.choice:hover span { border-color: var(--sta-secondary); }
+.choice input:checked + span { background: var(--sta-primary); border-color: var(--sta-primary); color: #fff; }
+.choice input:focus-visible + span { outline: 3px solid rgba(20, 118, 78, .35); outline-offset: 2px; }
+.field-bad { color: #A6332A; font-size: .85rem; margin-top: .25rem; }
+
+/* แถบข้อความในหน้า */
+.alert { border: 0; }
+.alert-success { background: #E8F4EB; color: #075238; }
+.alert-danger { background: #FCE9E7; color: #8c2a22; }
+.alert-warning { background: #FFF5D5; color: #6b5410; }
+.alert-info { background: #E3F1F6; color: #17566b; }
+.alert-secondary { background: #EEF2EF; color: #45544c; }
+.alert-dismissible.flash { display: flex; align-items: flex-start; gap: .65rem; box-shadow: 0 6px 20px rgba(18, 59, 43, .09); }
+.flash-ico { font-size: 1.15rem; line-height: 1.4; }
+#appToast { border-radius: 1rem; background: var(--sta-primary-dark) !important; box-shadow: 0 12px 32px rgba(6, 75, 53, .3); }
+
+/* ค้นหา/กรองทันที */
+.live-on .live-btn { display: none !important; }
+main[aria-busy="true"] { cursor: progress; }
+main[aria-busy="true"] .card, main[aria-busy="true"] .accordion { opacity: .55; transition: opacity .15s .15s; }
+
+/* ---------- ปฏิทินกลาง ---------- */
+.k-holiday { --k: #FBE3DF; --kt: #8c2a22; }
+.k-team { --k: #075238; --kt: #fff; }
+.k-event { --k: #F6DC84; --kt: #4b3a06; }
+.cal-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; margin-bottom: 1rem; }
+.cal-nav { display: flex; align-items: center; gap: .4rem; }
+.cal-nav .btn { background: #fff; border-color: var(--sta-border); min-width: 2.75rem; min-height: 2.75rem; display: inline-flex; align-items: center; justify-content: center; border-radius: 50rem; }
+.cal-title { font-size: 1.35rem; font-weight: 700; margin: 0; min-width: 11.5rem; text-align: center; }
+.cal-switch { display: inline-flex; padding: .25rem; background: #fff; border: 1px solid var(--sta-border); border-radius: 50rem; }
+.cal-switch button { border: 0; background: none; color: var(--sta-text); padding: .5rem 1rem; border-radius: 50rem; font-weight: 500; transition: background .2s, color .2s; }
+.cal-switch button[aria-pressed="true"] { background: var(--sta-primary); color: #fff; }
+.cal { background: #fff; border: 1px solid var(--sta-border); border-radius: 1.25rem; overflow: hidden; }
+.cal-head { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); text-align: center; font-weight: 600; font-size: .9rem; padding: .55rem 0; color: #5c6b63; }
+.cal-head .we { color: #A6332A; }
+.cal-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-template-rows: 2.05rem repeat(3, 1.4rem) minmax(.7rem, 1fr); row-gap: 2px; min-height: 7.1rem; border-top: 1px solid var(--sta-border); }
+.cal-day { grid-row: 1 / -1; position: relative; border: 0; border-left: 1px solid var(--sta-border); background: none; padding: .25rem .4rem; text-align: left; color: var(--sta-text); display: flex; flex-direction: column; justify-content: space-between; }
+.cal-day:first-child { border-left: 0; }
+.cal-day:not(:disabled):hover { background: #F3F8F4; }
+.cal-day:focus-visible { outline: 3px solid var(--sta-secondary); outline-offset: -3px; }
+.cal-day.we .cal-no, .cal-day.hol .cal-no { color: #A6332A; }
+.cal-day.out { background: #FAFBFA; }
+.cal-day.out .cal-no { opacity: .4; }
+.cal-no { width: 1.55rem; height: 1.55rem; font-size: .9rem; display: flex; align-items: center; justify-content: center; border-radius: 50%; font-weight: 600; }
+.cal-day.today .cal-no { background: var(--sta-accent); color: var(--sta-primary-dark); }
+.cal-more { position: absolute; top: .45rem; right: .5rem; font-size: .75rem; color: #5c6b63; }
+.cal-ev { pointer-events: none; position: relative; z-index: 1; background: var(--k); color: var(--kt); font-size: .74rem; line-height: 1.4rem; padding: 0 .5rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cal-ev.head { border-top-left-radius: .5rem; border-bottom-left-radius: .5rem; margin-left: 4px; }
+.cal-ev.tail { border-top-right-radius: .5rem; border-bottom-right-radius: .5rem; margin-right: 4px; }
+.agenda { max-width: 46rem; margin: 0 auto; }
+.agenda-month { font-size: 1.15rem; font-weight: 700; margin: 1.5rem 0 .75rem; }
+.agenda-month:first-child { margin-top: 0; }
+.agenda-day { display: flex; gap: .9rem; margin-bottom: 1rem; }
+.agenda-date { flex: 0 0 3.25rem; align-self: flex-start; text-align: center; padding: .45rem 0; border-radius: 1.6rem; line-height: 1.25; }
+.agenda-date span { display: block; font-size: .8rem; }
+.agenda-date b { font-size: 1.15rem; }
+.agenda-day.today .agenda-date { background: var(--sta-primary); color: #fff; }
+.agenda-items { flex: 1; min-width: 0; display: grid; gap: .4rem; }
+.cal-item { background: var(--k); color: var(--kt); border-radius: .85rem; padding: .65rem .95rem; }
+.cal-item-main { display: flex; justify-content: space-between; align-items: baseline; gap: .75rem; font-weight: 500; overflow-wrap: anywhere; }
+.cal-item a { color: inherit; text-decoration: none; }
+.cal-item a:hover { text-decoration: underline; }
+.cal-nth { flex-shrink: 0; font-size: .8rem; font-weight: 400; }
+.cal-item-sub { display: flex; flex-wrap: wrap; gap: .1rem .9rem; font-size: .82rem; }
+.cal-legend { display: flex; flex-wrap: wrap; gap: .4rem 1.1rem; margin-top: 1rem; font-size: .85rem; }
+.cal-legend span { display: inline-flex; align-items: center; gap: .4rem; }
+.cal-legend span::before { content: ""; width: .9rem; height: .9rem; border-radius: .3rem; background: var(--k); }
+.cal-compact .cal-head { padding: .35rem 0; font-size: .82rem; }
+.cal-compact { border-radius: 1rem; }
+.cal-compact .cal-week { grid-template-rows: 1.65rem repeat(2, minmax(0, auto)) minmax(.15rem, 1fr); row-gap: 1px; min-height: 3rem; }
+.cal-compact .cal-day { padding: .15rem 0; align-items: center; }
+.cal-compact .cal-no { width: 1.45rem; height: 1.45rem; font-size: .85rem; }
+.cal-compact .cal-ev { font-size: .7rem; line-height: 1.1rem; padding: 0 .4rem; }
+.cal-compact .cal-more { position: absolute; top: .4rem; right: .3rem; font-size: .66rem; line-height: 1rem; }
+.cal-panel { padding: 1.25rem 1.4rem; }
+.cal-panel .home-h3 { font-size: 1.05rem; }
+.upcoming { max-height: 17rem; display: grid; gap: .45rem; align-content: start; }
+.upcoming .cal-item { padding: .35rem .7rem; border-radius: .65rem; font-size: .88rem; }
+.upcoming .cal-item-sub, .upcoming .small { font-size: .74rem; }
+@media (min-width: 992px) { /* สูงเท่าตารางเดือนพอดี ที่เหลือเลื่อนในกรอบ */
+  .up-col { display: flex; flex-direction: column; }
+  .upcoming { flex: 1 1 0; min-height: 12rem; max-height: none; }
+}
+.up-row { display: flex; gap: .6rem; }
+.up-date { flex: 0 0 2.1rem; text-align: center; line-height: 1.1; padding-top: .15rem; }
+.up-date b { display: block; font-size: 1rem; }
+.up-date span { font-size: .72rem; color: #5c6b63; }
+@media (max-width: 767.98px) {
+  .cal:not(.cal-compact) .cal-week { grid-template-rows: 1.8rem repeat(3, 1.1rem) minmax(.3rem, 1fr); min-height: 5.6rem; }
+  .cal-day { padding: .25rem 0; align-items: center; }
+  .cal-ev, .cal-compact .cal-ev { font-size: .62rem; line-height: 1.1rem; padding: 0 .2rem; text-overflow: clip; }
+  .cal-more { top: .2rem; right: .15rem; font-size: .62rem; }
+  .cal-ev.head { margin-left: 2px; } .cal-ev.tail { margin-right: 2px; }
+  .cal-bar { justify-content: center; }
+  .cal-title { min-width: 10rem; font-size: 1.2rem; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .app-dialog[open] { animation: dlg-in .22s cubic-bezier(.2, .8, .3, 1); }
+  .app-dialog[open]::backdrop { animation: fade-in .2s; }
+  .flash { animation: dlg-in .25s; }
+  @keyframes dlg-in { from { opacity: 0; transform: translateY(12px) scale(.97); } }
+  @keyframes fade-in { from { opacity: 0; } }
+}
+
+/* ---------- ข้อมูลยาว: เลื่อนในกรอบ หัวตารางติดอยู่ด้านบน ---------- */
+.scroll-y, .agenda, .table-responsive, .card > .list-group:not(.no-scroll) { overflow: auto; scrollbar-width: thin; scrollbar-color: #b9c9bf transparent; }
+.table-responsive, .card > .table-responsive:last-child, .card > .list-group:not(.no-scroll) { max-height: min(70vh, 38rem); overflow: auto; }
+.agenda { max-height: 72vh; padding-right: .5rem; }
+.agenda-month { position: sticky; top: 0; z-index: 1; background: var(--sta-bg); padding: .5rem 0; margin-bottom: .25rem; }
+.table-responsive > .table > thead > tr > th { position: sticky; top: 0; z-index: 2; box-shadow: inset 0 -1px 0 var(--sta-border); }
+#calDay[open] { display: flex; flex-direction: column; }
+#calDay > [data-cal-body] { min-height: 0; overflow-y: auto; scrollbar-width: thin; }
+@media print { .table-responsive, .card > .table-responsive:last-child, .card > .list-group, .agenda { max-height: none !important; overflow: visible !important; } }
+
+/* เมนูเว็บไซต์: ให้ทุกเมนูอยู่บรรทัดเดียวบนจอขนาดกลาง */
+@media (min-width: 992px) { #nav .nav-link, #nav .btn { white-space: nowrap; } }
+@media (min-width: 992px) and (max-width: 1399.98px) {
+  #nav .nav-link { padding-left: .5rem !important; padding-right: .5rem !important; font-size: .92rem; }
+  #nav .nav-link.active::after { left: .5rem; right: .5rem; }
+  #nav .nav-sep { margin: 0; }
+  #nav .btn { font-size: .92rem; }
+  #nav .user-name { display: none; }
+}
+@media (min-width: 992px) and (max-width: 1199.98px) {
+  #nav .nav-link { font-size: .85rem; padding-left: .35rem !important; padding-right: .35rem !important; }
+  #nav .btn { font-size: .82rem; padding-left: .7rem !important; padding-right: .7rem !important; }
+  .navbar-expand-lg .brand-sub, .navbar-expand-lg .brand-uni { display: none; }
+}
+
+/* ---------- ขนาดตัวอักษร + ภาษา: แถบลอยริมซ้าย (เว็บไซต์) / ท้ายเมนู (ระบบ) ---------- */
+.vt-group { display: flex; border: 1px solid var(--sta-border); border-radius: .7rem; overflow: hidden; background: #fff; }
+.vt-btn { border: 0; background: transparent; color: var(--sta-primary-dark); font-size: 14px; font-weight: 600; line-height: 1; min-width: 34px; height: 32px; padding: 0; }
+.vt-btn:hover { background: var(--sta-soft); }
+.vt-btn.active { background: var(--sta-primary); color: #fff; }
+.vt-btn:focus-visible, .vt-toggle:focus-visible { outline: 3px solid #E5B72F; outline-offset: -3px; }
+.vt-row { display: flex; gap: .5rem; margin-bottom: .75rem; }
+.view-tools { position: fixed; left: 0; top: 50%; transform: translateY(-50%); z-index: 1015; display: flex; align-items: center; }
+.vt-panel { display: none; gap: 6px; padding: 6px; background: #fff; border: 1px solid var(--sta-border); border-left: 0; border-radius: 0 .9rem .9rem 0; box-shadow: 0 6px 20px rgba(6, 45, 32, .18); }
+.view-tools .vt-group { flex-direction: column; }
+.view-tools.open .vt-panel { display: grid; }
+.view-tools.open .vt-toggle { display: none; }
+.vt-toggle { display: grid; gap: 4px; justify-items: center; width: 26px; padding: 8px 0; border: 1px solid var(--sta-border); border-left: 0; border-radius: 0 .7rem .7rem 0; background: #fff; color: var(--sta-primary-dark); font-size: 14px; font-weight: 600; line-height: 1.1; box-shadow: 0 4px 14px rgba(6, 45, 32, .18); }
+@media (min-width: 1480px) { /* มีที่ว่างข้างเนื้อหาพอ จึงกางไว้ตลอด */
+  .view-tools .vt-panel { display: grid; }
+  .view-tools .vt-toggle { display: none; }
+}
+@media (min-width: 992px) { .side-foot { position: sticky; bottom: 0; background: var(--sta-bg); } }
+@media (max-width: 767.98px) { .view-tools { top: auto; bottom: 1.25rem; transform: none; } }
+@media print { .view-tools { display: none; } }
