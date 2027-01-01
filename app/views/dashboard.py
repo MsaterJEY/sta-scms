@@ -5,7 +5,7 @@ from flask import Blueprint, current_app, redirect, render_template, request, ur
 
 from .. import home
 from ..db import repo
-from ..rbac import can, current_user, login_required, user_holdings
+from ..rbac import current_user, login_required, user_holdings
 from ..services import approval_state, approver_role_for
 from ..utils import now, parse_dt
 
@@ -33,15 +33,12 @@ def pending_approvals_for(user):
 def index():
     u = current_user()
     activities_on = bool(current_app.config.get("ACTIVITIES_ENABLED"))
-    approvals_n = 0
-    if can("rec.approve") or can("eqp.self_approve") or (activities_on and can("act.approve")):
-        approvals_n = len([x for x in pending_approvals_for(u) if not x["mine_done"]])
     my_hours = sum(float(h.get("hours") or 0) for h in repo().where("activity_hours", user_id=u["id"])) if activities_on else 0
     from .. import line
     line_banner = line.configured() and not u.get("line_banner_dismissed") and not line.link_of(u["id"])
     notes = sorted(repo().where("notifications", user_id=u["id"]), key=lambda n: n.get("created_at", ""), reverse=True)[:5]
-    return render_template("dashboard/index.html", **home.overview(u, approvals_n), my_hours=my_hours, line_banner=line_banner,
-                           notes=notes, holdings=user_holdings(u["id"]))
+    return render_template("dashboard/index.html", **home.overview(u, user_holdings(u["id"])), my_hours=my_hours, line_banner=line_banner,
+                           notes=notes)
 
 
 @bp.route("/notifications", methods=["GET", "POST"])

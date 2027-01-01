@@ -24,7 +24,7 @@
   <div class="card-body d-flex flex-wrap justify-content-between gap-3">
     <div>
       <div class="fw-bold fs-5 text-sta"><i class="bi bi-calendar-event me-1"></i>{{ events.get(a.event_id, {}).get('title') or '-' }}</div>
-      <div class="mt-1"><i class="bi bi-diagram-3 me-1 text-sta"></i>{{ div_names.get(p.get('division_id'), '-') }} › {{ p.get('name') or '-' }}</div>
+      <div class="mt-1"><i class="bi bi-diagram-3 me-1 text-sta"></i>{{ team_division(p, div_names) }} › {{ p.get('name') or '-' }}</div>
       <div class="small text-secondary mt-1"><i class="bi bi-clock me-1"></i>สมัครเมื่อ {{ a.submitted_at|thaidate }}</div>
     </div>
     <div class="fs-5">{{ status_badge(a) }}</div>
@@ -38,7 +38,7 @@
   {% for a in apps %}{% set p = positions.get(a.position_id, {}) %}{% set ev = events.get(a.event_id, {}) %}
   <tr>
     <td>{% if ev.get('id') %}<a href="{{ url_for('team.detail', eid=ev.id) }}">{{ ev.title }}</a>{% else %}-{% endif %}</td>
-    <td class="small">{{ div_names.get(p.get('division_id'), '-') }}</td>
+    <td class="small">{{ team_division(p, div_names) }}</td>
     <td>{{ p.get('name') or '-' }}</td>
     <td class="small text-secondary">{{ a.submitted_at|thaidate }}</td>
     <td>{{ status_badge(a) }}{% if a.until and not a.can_decline %}<div class="small text-secondary">หมดเวลาสละสิทธิ์แล้ว</div>{% endif %}{% if a.no_hours %} <span class="badge text-bg-warning" title="สมาชิกชมรมจิตอาสา ยินยอมแล้ว">ไม่ได้ชั่วโมง</span>{% endif %}{% if a.activity_id %}<div><a class="small" href="{{ url_for('activities.detail', aid=a.activity_id) }}">เช็กชื่อ/ชั่วโมงกิจกรรม</a></div>{% endif %}</td>

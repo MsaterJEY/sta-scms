@@ -1703,20 +1703,69 @@ with app.app_context():
     oid = repo().add("equipment_requests", {"tracking_code": "E-HOME-1", "requester_id": stu_id, "status": "ISSUED",
                      "borrow_at": "2026-01-01T09:00:00+07:00", "due_at": "2026-01-02T09:00:00+07:00", "created_at": "2099-01-01T09:00:00+07:00"})
     hm = stu.get("/app/").get_data(as_text=True)
-    check("เลยกำหนดคืนอุปกรณ์" in hm and "E-HOME-1" in hm and "งานที่คุณดูแล" not in hm, "overdue loan is on the to-do list, no staff tools for students")
+    check("E-HOME-1" in hm and "เลยกำหนด" in hm and "งานที่คุณดูแล" not in hm, "overdue loan is in my items, no staff tools for students")
+    check("สิ่งที่คุณอาจสนใจ" in hm and "สิ่งที่ต้องทำ" not in hm and "เรื่องที่ต้องทำ" not in hm, "to-do list and counter are replaced by suggestions")
     repo().delete("equipment_requests", oid)
     check("E-HOME-1" not in stu.get("/app/").get_data(as_text=True), "closed item leaves the overview")
-    hid = repo().add("tickets", {"tracking_code": "T-HOME", "title": "ลับ", "status": "SUBMITTED", "submitter_id": stu_id, "handler_roles": ["PRES_SEC"],
-                     "viewer_roles": [], "created_at": "2099-01-01T09:00:00+07:00"})
-    for who, want in (("406765002", True), ("406765004", False)):
-        body = client_for(who).get("/app/").get_data(as_text=True)
-        n = re.search(r"<b>คำร้องใหม่</b>.*?dash-count\">(\d+)<", body, re.S)
-        n = int(n.group(1)) if n else 0
-        repo().update("tickets", hid, {"status": "CLOSED"})
-        after = re.search(r"<b>คำร้องใหม่</b>.*?dash-count\">(\d+)<", client_for(who).get("/app/").get_data(as_text=True), re.S)
-        check((n - (int(after.group(1)) if after else 0) == 1) is want, f"new ticket count follows who may handle it ({who})")
-        repo().update("tickets", hid, {"status": "SUBMITTED"})
-    repo().delete("tickets", hid)
+    sug = repo().add("team_events", {"title": "งานแนะนำทดสอบ", "start_date": "2099-02-01", "status": "OPEN", "created_at": "2099-01-01T00:00:00+07:00"})
+    off = repo().add("team_events", {"title": "งานที่ปิดแล้วทดสอบ", "start_date": "2099-02-01", "status": "CLOSED", "created_at": "2099-01-02T00:00:00+07:00"})
+    hm = stu.get("/app/").get_data(as_text=True)
+    check("งานแนะนำทดสอบ" in hm and f"/team/{sug}" in hm and "งานที่ปิดแล้วทดสอบ" not in hm, "open events are suggested, closed ones are not")
+    sap = repo().add("team_applications", {"event_id": sug, "position_id": "x", "user_id": stu_id, "status": "PENDING", "submitted_at": "2099-01-01T00:00:00+07:00"})
+    box = re.search(r'aria-labelledby="h-like".*?</section>', stu.get("/app/").get_data(as_text=True), re.S).group(0)
+    check("งานแนะนำทดสอบ" not in box, "events already applied for are not suggested again")
+    repo().delete("team_applications", sap)
+
+    print("== own division name on a position")
+    hrc = client_for("406765006")
+    own = lambda **kw: hrc.post(f"/team/manage/{sug}/positions", data={"name": "สวัสดิการ", "quota": "9", "applicant_type": "ALL", "gender": "ANY", "scope": "all", **kw})
+    own(division_id="OTHER", division_text="  กองสวัสดิการ  พิเศษ ")
+    op = repo().where("team_positions", event_id=sug)
+    check(len(op) == 1 and op[0]["division_text"] == "กองสวัสดิการ พิเศษ" and not op[0]["division_id"], "typed division name is saved")
+    check(all("กองสวัสดิการ พิเศษ" in get_ok(x, u).get_data(as_text=True) for x, u in ((stu, f"/team/{sug}"), (hrc, f"/team/manage/{sug}/edit?step=2"), (hrc, f"/team/manage/{sug}/applicants"))), "typed division shows on every page")
+    own(division_id="OTHER", division_text="")
+    check(len(repo().where("team_positions", event_id=sug)) == 1, "empty typed division is rejected")
+    dn = repo().get("divisions", "PR")["name"]
+    own(position_id=op[0]["id"], division_id="OTHER", division_text=dn)
+    op = repo().get("team_positions", op[0]["id"])
+    check(op["division_id"] == "PR" and not op["division_text"], "typing an existing division uses that division")
+    repo().delete("team_positions", op["id"])
+    for x in (sug, off):
+        repo().delete("team_events", x)
+
+    print("== committee unit under the name")
+    sc = repo().get("users", stu_id)["student_code"]
+    keep = [h for h in repo().where("position_holders", user_id=stu_id, status="ACTIVE")]
+    for h in keep:
+        repo().update("position_holders", h["id"], {"status": "ENDED"})
+    from app.rbac import current_year as _cy
+    with app.test_request_context():
+        yr = _cy()
+    rr = repo().add("member_roster", {"academic_year": yr, "member_type": "COMM", "student_code": sc, "unit": "กีฬาและนันทนาการ", "position_id": "COMM_ACTIVITY", "division_id": "ACTIVITY"})
+    hh = repo().add("position_holders", {"user_id": stu_id, "position_id": "COMM_ACTIVITY", "academic_year": yr, "status": "ACTIVE", "roster_id": rr})
+    check("กรรมการกองกิจกรรม · ฝ่ายกีฬาและนันทนาการ" in stu.get("/app/").get_data(as_text=True), "committee member sees division and unit")
+    repo().update("member_roster", rr, {"unit": "กองกิจกรรม"})
+    check("<span>กรรมการกองกิจกรรม</span>" in stu.get("/app/").get_data(as_text=True), "unit equal to the division is not repeated")
+    repo().delete("member_roster", rr)
+    repo().delete("position_holders", hh)
+    for h in keep:
+        repo().update("position_holders", h["id"], {"status": "ACTIVE"})
+
+    print("== club logo and favicon")
+    g = app.test_client()
+    check('rel="icon" href="/static/img/logo-256.png"' in g.get("/").get_data(as_text=True) and g.get("/favicon.ico").headers["Location"] == "/static/img/logo-256.png", "default logo is the favicon")
+    asec_l = client_for("406765004")
+    asec_l.post("/manage/banners", data={"action": "logo", "logo": (io.BytesIO(b"not an image"), "x.png")})
+    check("logo-256.png" in g.get("/").get_data(as_text=True), "invalid logo file is rejected")
+    asec_l.post("/manage/banners", data={"action": "logo", "logo": (io.BytesIO(b"\x89PNG\r\n\x1a\n" + b"L" * 90), "logo.png")})
+    lp1 = g.get("/").get_data(as_text=True)
+    lu = re.search(r'rel="icon" href="([^"]+)"', lp1).group(1)
+    check(lu.startswith("/logo?v=") and lp1.count(lu) == 3 and g.get(lu).data.endswith(b"L" * 90) and g.get("/favicon.ico").headers["Location"] == lu, "new logo is used in the header and as the favicon")
+    check(lu in stu.get("/app/").get_data(as_text=True), "system pages use the new logo")
+    check(stu.post("/manage/banners", data={"action": "logo_reset"}).status_code == 403, "students cannot change the logo")
+    asec_l.post("/manage/banners", data={"action": "logo_reset"})
+    check("logo-256.png" in g.get("/").get_data(as_text=True), "logo can go back to the default")
+
     for who in ("406765001", "406765002", "406765003", "406765004", "406765005", "406765006", "406765008", "406765009", "406865010", "406111011"):
         wc = client_for(who)
         main = re.search(r'<section class="dash-hello">.*?</main>', wc.get("/app/").get_data(as_text=True), re.S).group(0)

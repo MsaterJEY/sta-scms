@@ -10,30 +10,21 @@
 {% block content %}
 <section class="dash-hello">
   <div class="dash-hello-who">
-    {% if my_photo %}<img class="dash-photo" src="{{ my_photo }}" alt="">{% else %}<img class="dash-photo is-logo" src="{{ url_for('static', filename='img/LogoSmo69.png') }}" alt="">{% endif %}
+    {% if my_photo %}<img class="dash-photo" src="{{ my_photo }}" alt="">{% else %}<img class="dash-photo is-logo" src="{{ logo_url() }}" alt="">{% endif %}
     <div>
       <div class="dash-date">{{ today }}</div>
       <h1>สวัสดี {{ me.first_name or '' }}</h1>
-      <div class="dash-roles">{% for h in holdings %}<span>{{ h.position.name }}</span>{% else %}<span>ยังไม่มีตำแหน่งในวาระนี้</span>{% endfor %}</div>
+      <div class="dash-roles">{% for r in roles %}<span>{{ r }}</span>{% else %}<span>ยังไม่มีตำแหน่งในวาระนี้</span>{% endfor %}</div>
     </div>
   </div>
-  <div class="dash-hello-sum"><b>{{ todo|length }}</b><span>เรื่องที่ต้องทำ</span></div>
 </section>
 
-<section class="dash-sec" aria-labelledby="h-todo">
-  <h2 id="h-todo"><i class="bi bi-list-check"></i>สิ่งที่ต้องทำ</h2>
-  {% if todo %}
-  <ul class="dash-todo">
-    {% for t in todo %}
-    <li><a class="t-{{ t.tone }}" href="{{ t.url }}">
-      {{ ico(t.icon, t.tone) }}
-      <span class="dash-todo-text"><b>{{ t.title }}</b><small>{{ t.note }}</small></span>
-      {% if t.count %}<span class="dash-count">{{ t.count }}</span>{% endif %}
-      <span class="dash-go"><span>{{ t.action }}</span> <i class="bi bi-arrow-right"></i></span></a></li>
-    {% endfor %}
-  </ul>
+<section class="dash-sec" aria-labelledby="h-like">
+  <h2 id="h-like"><i class="bi bi-stars"></i>สิ่งที่คุณอาจสนใจ<a class="dash-all" href="{{ url_for('team.index') }}">ดูทั้งหมด</a></h2>
+  {% if suggested %}
+  <div class="dash-events">{% for ev in suggested %}<a class="dash-event" href="{{ url_for('team.detail', eid=ev.id) }}"><b>{{ ev.title }}</b><i class="bi bi-chevron-right" aria-hidden="true"></i></a>{% endfor %}</div>
   {% else %}
-  <div class="dash-clear">{{ ico('check-lg', 'green') }}<div><b>เรียบร้อย ไม่มีงานค้าง</b><small>มีเรื่องที่ต้องทำเมื่อไร จะแสดงตรงนี้</small></div></div>
+  <div class="dash-clear">{{ ico('calendar-event', 'green') }}<div><b>ตอนนี้ยังไม่มีกิจกรรมใหม่ที่เปิดรับสมัคร</b><small>ดูกิจกรรมที่กำลังจะมาถึงได้ใน<a href="{{ url_for('calendar.index') }}">ปฏิทินกิจกรรม</a></small></div></div>
   {% endif %}
 </section>
 

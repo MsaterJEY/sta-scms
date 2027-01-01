@@ -6,6 +6,8 @@
   <meta name="csrf-token" content="{{ csrf_token() }}">
   <meta name="max-file-mb" content="{{ config.MAX_FILE_MB }}">
   <title>{% block title %}{{ _('หน้าหลัก') }}{% endblock %} | {{ SYSTEM_NAME if site_mode == 'system' else _(SITE_NAME) }}</title>
+  <link rel="icon" href="{{ logo_url() }}">
+  <link rel="apple-touch-icon" href="{{ logo_url() }}">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
@@ -46,7 +48,7 @@
   <div class="container-fluid px-3 px-lg-4">
     <button class="btn btn-side-toggle d-lg-none" type="button" data-bs-toggle="offcanvas" data-bs-target="#sideMenu" aria-controls="sideMenu" aria-label="เปิดเมนู"><i class="bi bi-list"></i></button>
     <a class="navbar-brand brand d-flex align-items-center gap-2" href="{{ url_for('dashboard.index') }}">
-      <img src="{{ url_for('static', filename='img/LogoSmo69.png') }}" alt="" width="46" height="46">
+      <img src="{{ logo_url() }}" alt="" width="46" height="46">
       <span class="brand-text">
         <span class="brand-name">{{ _(SYSTEM_NAME) }}</span>
         <span class="brand-sub">คณะวิทยาศาสตร์ เทคโนโลยีและการเกษตร</span>
@@ -66,7 +68,7 @@
 <nav class="navbar navbar-expand-lg topbar sticky-top shadow-sm">
   <div class="container-xl">
     <a class="navbar-brand brand d-flex align-items-center gap-2" href="{{ url_for('public.home') }}">
-      <img src="{{ url_for('static', filename='img/LogoSmo69.png') }}" alt="" width="52" height="52">
+      <img src="{{ logo_url() }}" alt="" width="52" height="52">
       <span class="brand-text">
         <span class="brand-name">{{ _('สโมสรนักศึกษา') }}</span>
         <span class="brand-sub">{{ _('คณะวิทยาศาสตร์ เทคโนโลยีและการเกษตร') }}</span>

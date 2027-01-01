@@ -1,6 +1,7 @@
 """8.0 ประกาศและ FAQ (ANN-02..06, FAQ-01)"""
 from flask import Blueprint, Response, abort, flash, redirect, render_template, request, url_for
 
+from .. import branding
 from ..db import repo
 from ..exports import dataset
 from ..rbac import can, current_user, permission_required
@@ -201,6 +202,21 @@ def banners():
                 audit("site.hero_update", "site_content", "home_hero")
                 flash("บันทึกส่วนหัวหน้าแรกแล้ว", "success")
             return redirect(url_for("announcements.banners"))
+        if action in ("logo", "logo_reset"):
+            old = branding.logo_path()
+            path = None
+            if action == "logo":
+                try:
+                    path = save_bytes("branding", *validate_upload(request.files.get("logo"), images_only=True, allow_pdf=False))
+                except UploadError as e:
+                    flash(f"โลโก้: {e}", "danger")
+                    return redirect(url_for("announcements.banners"))
+            repo().set(*branding.DOC, {"logo_path": path, "updated_by": current_user()["id"], "updated_at": now_iso()})
+            if old:
+                delete_file(old)
+            audit("site.logo_update" if path else "site.logo_reset", "site_content", "branding")
+            flash("เปลี่ยนโลโก้และไอคอนบนแท็บเว็บแล้ว" if path else "กลับไปใช้โลโก้ตั้งต้นแล้ว", "success")
+            return redirect(url_for("announcements.banners"))
         if action == "hero_reset":
             old = repo().get("site_content", "home_hero") or {}
             if old.get("bg_path"):
@@ -256,7 +272,7 @@ def banners():
     for x in rows:
         x["url"] = banner_url(x)
         x.update(focus_of(x))
-    return render_template("ann/banners.html", rows=rows, max_banners=MAX_BANNERS, hero=home_hero())
+    return render_template("ann/banners.html", rows=rows, max_banners=MAX_BANNERS, hero=home_hero(), has_logo=bool(branding.logo_path()))
 
 
 # ---------- FAQ (FAQ-01) ----------

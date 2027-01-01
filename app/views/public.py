@@ -2,8 +2,9 @@
 import hashlib
 import os
 
-from flask import abort, Blueprint, current_app, render_template, request, Response, url_for
+from flask import abort, Blueprint, current_app, redirect, render_template, request, Response, url_for
 
+from .. import branding
 from ..db import repo
 from ..services import approval_state
 from ..storage import load_bytes, mimetype_for
@@ -110,6 +111,20 @@ def hero_bg():
         abort(404)
     return Response(load_bytes(h["bg_path"]), mimetype=mimetype_for(h["bg_path"]),
                     headers={"Cache-Control": "public, max-age=86400"})
+
+
+@bp.route("/logo")
+def logo():
+    path = branding.logo_path()
+    if not path:
+        return redirect(branding.logo_url())
+    return Response(load_bytes(path), mimetype=mimetype_for(path), headers={"Cache-Control": "public, max-age=86400"})
+
+
+@bp.route("/favicon.ico")
+def favicon():
+    """เบราว์เซอร์และบริการอื่นที่ขอ /favicon.ico เองได้โลโก้ปัจจุบัน"""
+    return redirect(branding.logo_url())
 
 
 @bp.route("/banner/<bid>")

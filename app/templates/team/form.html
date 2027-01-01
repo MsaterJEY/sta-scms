@@ -70,7 +70,8 @@
           <div><label class="form-label" for="pn{{ n }}">ชื่อตำแหน่งที่เปิดรับสมัคร <span class="text-danger">*</span></label>
             <input class="form-control" id="pn{{ n }}" name="name" required value="{{ p.name if p else '' }}" placeholder="เช่น เจ้าหน้าที่ประชาสัมพันธ์"></div>
           <div><label class="form-label" for="pd{{ n }}">กองของตำแหน่ง <span class="text-danger">*</span></label>
-            <select class="form-select" id="pd{{ n }}" name="division_id">{% for d in divisions %}<option value="{{ d.id }}" {% if p and p.division_id == d.id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></div>
+            <select class="form-select js-corps" id="pd{{ n }}" name="division_id">{% for d in divisions %}<option value="{{ d.id }}" {% if p and p.division_id == d.id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}<option value="OTHER" {% if p and p.division_text %}selected{% endif %}>พิมพ์ชื่อกองเอง…</option></select>
+            <input class="form-control mt-2 js-corps-own" name="division_text" maxlength="80" value="{{ p.division_text or '' if p else '' }}" placeholder="เช่น กองสวัสดิการ" aria-label="ชื่อกองที่พิมพ์เอง" {% if not (p and p.division_text) %}hidden disabled{% endif %}></div>
           <div><label class="form-label" for="pu{{ n }}">ฝ่าย <span class="evx-optional">(ถ้ามี)</span></label>
             <input class="form-control" id="pu{{ n }}" name="unit_name" maxlength="80" value="{{ p.unit_name or '' if p else '' }}" placeholder="เช่น กีฬาและนันทนาการ"></div>
           <div><label class="form-label" for="pq{{ n }}">จำนวนที่เปิดรับ (คน) <span class="text-danger">*</span></label>
@@ -344,6 +345,8 @@
     function sync() {
       var all = checked('.js-type') === 'ALL', gender = checked('.js-gender'), split = gender === 'SPLIT';
       var locked = checked('.js-scope') !== 'limit';
+      var own = q('.js-corps-own'), typing = q('.js-corps').value === 'OTHER';
+      own.hidden = own.disabled = !typing; own.required = typing;
       q('.js-cap-wrap').hidden = !all;
       q('.js-cap-nums').hidden = !q('.js-cap').checked;
       q('.js-split').hidden = !split;
@@ -366,6 +369,7 @@
     }
     f.addEventListener('input', sync);
     f.addEventListener('change', sync);
+    q('.js-corps').addEventListener('change', function () { sync(); if (this.value === 'OTHER') q('.js-corps-own').focus(); });
     q('.js-all').addEventListener('click', function () {
       var divs = f.querySelectorAll('.js-div');
       var allOn = Array.prototype.every.call(divs, function (c) { return c.checked; });

@@ -28,6 +28,7 @@ APP_STATUS = {"PENDING": ("รอพิจารณา", "warning"), "APPROVED":
 INACTIVE = ("REJECTED", "DECLINED")  # ไม่นับในโควตา และสมัครกิจกรรมเดิมใหม่ได้
 TYPE_LABELS = {"ALL": "คณะกรรมการและอนุกรรมการ", "COMM": "เฉพาะคณะกรรมการ", "SUBCOMM": "เฉพาะอนุกรรมการ"}
 MEMBER_LABELS = {"COMM": "คณะกรรมการ", "SUBCOMM": "อนุกรรมการ"}
+OWN_DIVISION = "OTHER"  # ค่าตัวเลือก "พิมพ์ชื่อกองเอง" ในฟอร์มตำแหน่ง
 GENDER_LABELS = {"M": "ชาย", "F": "หญิง"}
 
 
@@ -35,7 +36,7 @@ GENDER_LABELS = {"M": "ชาย", "F": "หญิง"}
 def _labels():
     return {"TEAM_EVENT_STATUS": EVENT_STATUS, "TEAM_APP_STATUS": APP_STATUS, "TEAM_TYPES": TYPE_LABELS,
             "TEAM_MEMBERS": MEMBER_LABELS, "TEAM_GENDERS": GENDER_LABELS, "team_cover_url": cover_url,
-            "team_shown": shown_status, "team_round_name": round_name, "team_round": round_no}
+            "team_shown": shown_status, "team_round_name": round_name, "team_round": round_no, "team_division": division_of}
 
 
 def cover_url(ev):
@@ -73,6 +74,11 @@ def _int(value):
 
 def divisions():
     return sort_thai(repo().all("divisions"), lambda d: d.get("name"))
+
+
+def division_of(pos, div_names):
+    """ชื่อกองของตำแหน่งที่เปิดรับ: ชื่อที่พิมพ์เอง หรือชื่อกองในระบบ"""
+    return pos.get("division_text") or div_names.get(pos.get("division_id"), "-")
 
 
 def sort_events(events):
@@ -188,7 +194,7 @@ def positions_of(eid, apps=None, div_names=None):
     for p in rows:
         p["tally"] = tally(p, apps)
         p["full"] = p["tally"]["count"] >= _int(p.get("quota"))
-        p["division_name"] = div_names.get(p.get("division_id"), "-") + (f" · ฝ่าย{p['unit_name']}" if p.get("unit_name") else "")
+        p["division_name"] = division_of(p, div_names) + (f" · ฝ่าย{p['unit_name']}" if p.get("unit_name") else "")
         p["gender_text"] = gender_text(p)
         p["restrict_names"] = [div_names.get(d, d) for d in p.get("restrict_divisions") or []]
     rows.sort(key=lambda p: p["division_name"])
@@ -606,11 +612,18 @@ def _position_from_form(f):
     want = f.get("applicant_type") if f.get("applicant_type") in TYPE_LABELS else "ALL"
     cap = want == "ALL" and bool(f.get("type_cap"))
     comm, sub = (_int(f.get("comm_quota")), _int(f.get("sub_quota"))) if cap else (0, 0)
-    valid = {d["id"] for d in repo().all("divisions")}
+    names = {d["id"]: d.get("name") for d in repo().all("divisions")}
+    valid = set(names)
+    division, typed = f.get("division_id"), " ".join(f.get("division_text", "").split())[:80]
+    if division == OWN_DIVISION:  # พิมพ์ชื่อกองเอง ถ้าตรงกับกองในระบบให้ใช้กองนั้น
+        division = next((k for k, v in names.items() if v == typed), None)
+        typed = None if division else typed
+    else:
+        typed = None
     scope = f.get("scope")  # all = ทุกกอง, limit = เฉพาะกองที่เลือก (ไม่ส่งมา = ดูจากรายการที่เลือก)
     restrict = [] if scope == "all" else [d for d in f.getlist("restrict") if d in valid]
     unit = f.get("unit_name", "").strip()[:80]
-    data = {"name": f.get("name", "").strip(), "division_id": f.get("division_id"),
+    data = {"name": f.get("name", "").strip(), "division_id": division, "division_text": typed or None,
             "unit_name": (unit[4:].strip() if unit.startswith("ฝ่าย") else unit) or None,
             "description": f.get("description", "").strip()[:500], "quota": quota, "applicant_type": want,
             "type_cap": cap, "comm_quota": comm, "sub_quota": sub, "gender": gender, "male_quota": male,
@@ -618,8 +631,8 @@ def _position_from_form(f):
     error = None
     if not data["name"]:
         error = "กรุณาระบุชื่อตำแหน่งที่เปิดรับสมัคร"
-    elif data["division_id"] not in valid:
-        error = "กรุณาเลือกกองของตำแหน่ง"
+    elif not typed and division not in valid:
+        error = "กรุณาเลือกกองของตำแหน่ง หรือพิมพ์ชื่อกองเอง"
     elif quota <= 0:
         error = "กรุณาระบุจำนวนชายหรือหญิงอย่างน้อย 1 คน" if gender == "SPLIT" else "กรุณาระบุจำนวนที่เปิดรับ"
     elif cap and comm + sub > quota:
@@ -678,7 +691,7 @@ def _applicant_rows(eid, args):
     for a in rows:
         p = pos_map.get(a.get("position_id"), {})
         a["position_name"] = p.get("name") or "-"
-        a["division_name"] = div_names.get(p.get("division_id"), "-")
+        a["division_name"] = division_of(p, div_names)
         a["home_division"] = a.get("home_division_text") or div_names.get(a.get("home_division_id"), "-")
     everyone = list(rows)
     q = (args.get("q") or "").strip().lower()

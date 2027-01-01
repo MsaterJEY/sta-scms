@@ -48,7 +48,7 @@ PERMISSIONS = {
     "ann.manage": ("สร้าง/แก้ไข/เผยแพร่/ตั้งเวลาประกาศ", ["PR"], False),
     "ann.draft": ("ร่างประกาศ (เผยแพร่ไม่ได้)", ["PR_DRAFT"], False),
     "member.view": ("ดูสรุปรายชื่อกรรมการ/อนุกรรมการ (อ่านอย่างเดียว)", ["BOARD", "SYS_ADMIN"], False),
-    "site.manage": ("จัดการหน้าแรกเว็บไซต์ (ข้อความส่วนหัว รูปพื้นหลัง Banner)", ["SYS_ADMIN", "ADMIN_SEC"], False),
+    "site.manage": ("จัดการหน้าแรกเว็บไซต์ (โลโก้ ข้อความส่วนหัว รูปพื้นหลัง Banner)", ["SYS_ADMIN", "ADMIN_SEC"], False),
     "org.manage": ("ใส่ข้อมูลโครงสร้างองค์กร (เผยแพร่ต่อสาธารณะ)", ["PRES_SEC", "ADMIN_SEC"], False),
     "cal.manage": ("เพิ่ม/แก้ไขกิจกรรมและวันหยุดในปฏิทินกลาง",
                    ["PRES_SEC", "ADMIN_VP", "ADMIN_SEC", "PR", "PERSONNEL_HEAD", "SYS_ADMIN"], False),

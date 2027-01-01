@@ -85,7 +85,7 @@
 
     {% call section('ประชาสัมพันธ์', 'megaphone') %}
       {% if S and (can('ann.manage') or can('ann.draft')) %}{{ item('announcements.manage', 'megaphone', 'จัดการประกาศ' if can('ann.manage') else 'ร่างประกาศ', also=('announcements.form',)) }}{% endif %}
-      {% if can('admin.manage') or can('ann.manage') or can('site.manage') %}{{ item('announcements.banners', 'window', 'จัดการหน้าแรกเว็บไซต์') }}{% endif %}
+      {% if can('admin.manage') or can('ann.manage') or can('site.manage') %}{{ item('announcements.banners', 'window', 'จัดการหน้าแรกและโลโก้') }}{% endif %}
       {% if S and can('faq.manage') %}{{ item('announcements.faq_manage', 'question-circle', 'คำถามที่พบบ่อย (FAQ)') }}{% endif %}
     {% endcall %}
 

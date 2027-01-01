@@ -1,16 +1,13 @@
-"""ข้อมูลของหน้า "ภาพรวมของฉัน": สิ่งที่ต้องทำ และเรื่องของฉันที่กำลังดำเนินอยู่
+"""ข้อมูลของหน้า "ภาพรวมของฉัน": กิจกรรมที่น่าสนใจ และเรื่องของฉันที่กำลังดำเนินอยู่
 
 ทุกฟังก์ชันคืนรายการพร้อมแสดง (ไอคอน ข้อความ ลิงก์) หน้าเว็บจึงไม่ต้องรู้สถานะของแต่ละโมดูล
 """
-from datetime import timedelta
-
 from flask import current_app, url_for
 
 from .db import repo
-from .rbac import can
-from .utils import THAI_MONTHS, now, parse_dt, thai_date
+from .utils import THAI_MONTHS, now, thai_date
 
-DUE_SOON_DAYS = 3
+SUGGEST_LIMIT = 3
 MINE_LIMIT = 6
 WEEKDAYS = ["จันทร์", "อังคาร", "พุธ", "พฤหัสบดี", "ศุกร์", "เสาร์", "อาทิตย์"]
 
@@ -24,65 +21,28 @@ def today_text():
     return f"วัน{WEEKDAYS[d.weekday()]}ที่ {d.day} {THAI_MONTHS[d.month]} {d.year + 543}"
 
 
-def _todo(tone, icon, title, note, url, action, count=None):
-    return {"tone": tone, "icon": icon, "title": title, "note": note, "url": url, "action": action, "count": count}
-
-
-def _staff_todo(user, approvals):
-    """งานของทีมงานที่ค้างอยู่ แสดงเฉพาะเรื่องที่มีสิทธิ์และมีจำนวนจริง"""
-    from .views.tickets import access
+def role_labels(user, holdings):
+    """ตำแหน่งที่แสดงใต้ชื่อ กรรมการและอนุกรรมการแสดงทั้งกองและฝ่าย (ฝ่ายอ่านจากทะเบียนกรรมการ/อนุกรรมการ)"""
+    rows = repo().where("member_roster", student_code=user["student_code"]) if user.get("student_code") else []
     out = []
-    if approvals:
-        out.append(_todo("gold", "check2-square", "รายการรออนุมัติ", "รอคุณพิจารณา", url_for("dashboard.approvals"), "ไปอนุมัติ", approvals))
-    if can("eqp.manage"):
-        n = len(repo().where("equipment_requests", status="PENDING"))
-        if n:
-            out.append(_todo("gold", "box-seam", "คำขอยืมอุปกรณ์", "รอพิจารณา", url_for("equipment.requests_list", status="PENDING"), "พิจารณา", n))
-    if can("tkt.handle") or can("tkt.escalated"):
-        n = sum(1 for t in repo().where("tickets", status="SUBMITTED")
-                if t.get("submitter_id") != user["id"] and access(t, user) == "handle")
-        if n:
-            out.append(_todo("coral", "chat-left-text", "คำร้องใหม่", "รอรับเรื่อง", url_for("tickets.index", status="SUBMITTED"), "รับเรื่อง", n))
-    if can("team.manage") or can("team.announce"):
-        live = {e["id"]: e for e in repo().all("team_events")}
-        apps = [a for a in repo().all("team_applications") if a.get("event_id") in live]
-        if can("team.manage"):
-            n = sum(1 for a in apps if a.get("status") == "PENDING")
-            if n:
-                out.append(_todo("blue", "people", "ใบสมัครทีมงาน", "รอพิจารณา", url_for("team.manage"), "พิจารณา", n))
-        if can("team.announce"):
-            waiting = {a["event_id"] for a in apps if a.get("status") == "PENDING"}
-            ready = {a["event_id"] for a in apps if a.get("status") == "APPROVED" and not a.get("announced_round")
-                     and live[a["event_id"]].get("status") == "CLOSED"} - waiting
-            if ready:
-                one = next(iter(ready)) if len(ready) == 1 else None
-                out.append(_todo("blue", "megaphone", "รายชื่อทีมงานพร้อมประกาศ", live[one].get("title") if one else "กิจกรรมที่พิจารณาครบแล้ว",
-                                 url_for("team.announce", eid=one) if one else url_for("team.announce_list"), "ไปประกาศ", len(ready)))
+    for h in holdings:
+        pos = h["position"]
+        name = pos.get("name") or "-"
+        if pos.get("level") in ("COMMITTEE", "SUBCOMMITTEE"):
+            entry = next((r for r in rows if r["id"] == h.get("roster_id")), None) or next(
+                (r for r in rows if r.get("position_id") == pos["id"] and r.get("academic_year") == h.get("academic_year")), {})
+            unit = (entry.get("unit") or "").strip()
+            if unit and unit not in name:
+                name += " · " + (unit if unit.startswith(("ฝ่าย", "กอง", "ทีม")) else "ฝ่าย" + unit)
+        out.append(name)
     return out
 
 
-def _my_todo(loans, tickets, team_apps, events):
-    """เรื่องส่วนตัวที่ต้องลงมือทำเอง เรียงจากด่วนที่สุด"""
-    from .views.equipment import is_overdue
-    from .views.team import can_decline, deadline_of
-    out, soon = [], now() + timedelta(days=DUE_SOON_DAYS)
-    for r in loans:
-        url, due = url_for("equipment.request_detail", rid=r["id"]), parse_dt(r.get("due_at"))
-        if is_overdue(r):
-            out.append(_todo("red", "exclamation-triangle", "เลยกำหนดคืนอุปกรณ์", f"{r.get('tracking_code')} · ครบกำหนด {thai_date(r['due_at'])}", url, "ดูวิธีคืน"))
-        elif r.get("status") in ("ISSUED", "PARTIAL_RETURNED") and due and due <= soon:
-            out.append(_todo("gold", "alarm", "ใกล้ถึงกำหนดคืนอุปกรณ์", f"{r.get('tracking_code')} · คืนภายใน {thai_date(r['due_at'])}", url, "ดูรายการ"))
-        elif r.get("status") == "APPROVED":
-            out.append(_todo("green", "bag-check", "อุปกรณ์อนุมัติแล้ว ไปรับได้", f"{r.get('tracking_code')} · เริ่มยืม {thai_date(r.get('borrow_at'))}", url, "ดูรายการ"))
-    for t in tickets:
-        if t.get("status") == "WAITING_INFO":
-            out.append(_todo("coral", "chat-left-text", "คำร้องรอข้อมูลเพิ่มจากคุณ", t.get("tracking_code"), url_for("tickets.detail", tid=t["id"]), "ตอบกลับ"))
-    for a in team_apps:
-        ev = events.get(a.get("event_id"))
-        if ev and can_decline(ev, a):
-            out.append(_todo("green", "trophy", f"คุณได้เป็นทีมงาน {ev.get('title')}", f"ไม่สะดวก สละสิทธิ์ได้ถึง {thai_date(deadline_of(ev, a))}", url_for("team.my"), "ดูรายละเอียด"))
-    rank = {"red": 0, "gold": 1, "coral": 1, "green": 2}
-    return sorted(out, key=lambda x: rank.get(x["tone"], 3))
+def suggested(team_apps):
+    """กิจกรรมที่กำลังเปิดรับสมัครและผู้ใช้ยังไม่ได้สมัคร งานที่ปักหมุดขึ้นก่อน"""
+    from .views.team import is_open_to, open_events
+    applied = {a.get("event_id") for a in team_apps if is_open_to(a)}
+    return [e for e in open_events() if e["id"] not in applied][:SUGGEST_LIMIT]
 
 
 def _mine(user, loans, tickets, team_apps, events):
@@ -126,12 +86,12 @@ def _mine(user, loans, tickets, team_apps, events):
     return sorted(rows, key=lambda x: x["at"], reverse=True)
 
 
-def overview(user, approvals=0):
+def overview(user, holdings):
     uid = user["id"]
     loans = [r for r in repo().where("equipment_requests", requester_id=uid) if r.get("status") not in ("CLOSED", "REJECTED", "CANCELLED")]
     tickets = repo().where("tickets", submitter_id=uid)
     team_apps = repo().where("team_applications", user_id=uid)
     events = {eid: repo().get("team_events", eid) for eid in {a.get("event_id") for a in team_apps} if eid}
     mine = _mine(user, loans, tickets, team_apps, events)
-    return {"today": today_text(), "todo": _my_todo(loans, tickets, team_apps, events) + _staff_todo(user, approvals),
+    return {"today": today_text(), "roles": role_labels(user, holdings), "suggested": suggested(team_apps),
             "mine": mine[:MINE_LIMIT], "mine_more": max(0, len(mine) - MINE_LIMIT)}

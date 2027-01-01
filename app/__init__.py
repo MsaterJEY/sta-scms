@@ -27,7 +27,7 @@ def create_app(config_object=Config, **overrides):
     csrf.init_app(app)
     init_repo(app)
 
-    from . import exports, i18n, presence, rbac, utils
+    from . import branding, exports, i18n, presence, rbac, utils
     from .services import display_name
     from .views import (activities, admin, announcements, auth, calendar, cron, dashboard, documents, equipment,
                         public, recruitment, reports, team, tickets)
@@ -87,6 +87,7 @@ def create_app(config_object=Config, **overrides):
             "site_mode": "system" if u and ep and ep not in WEBSITE_ENDPOINTS and ep.split(".")[0] != "public" else "web",
             "SITE_NAME": SITE_NAME,
             "SYSTEM_NAME": SYSTEM_NAME,
+            "logo_url": branding.logo_url,
         }
 
     @app.errorhandler(403)
