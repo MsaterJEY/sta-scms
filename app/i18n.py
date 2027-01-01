@@ -169,8 +169,8 @@ EN = {
     "การคุ้มครองข้อมูลส่วนบุคคล (PDPA)": "Personal data protection (PDPA)",
     "สโมสรนักศึกษาจะเก็บรหัสนักศึกษา ชื่อ เพศ สาขา ชั้นปี อีเมล เบอร์โทร และ LINE ID เพื่อใช้ยืนยันตัวตน จัดกลุ่มสิทธิ์ ตรวจเงื่อนไขการสมัครทีมงาน และติดต่อเรื่องการสมัคร การยืมอุปกรณ์ และคำร้อง":
         "The Student Club collects your student ID, name, gender, program, year, email, phone and LINE ID to verify your identity, set your access, check staff application conditions, and contact you about applications, equipment loans and requests.",
-    "เบอร์โทรและ LINE ID จะเห็นเฉพาะผู้ที่ต้องติดต่อเท่านั้น ระบบเก็บเวลาใช้งานล่าสุดเพื่อดูแลความปลอดภัย (ไม่เก็บว่าเปิดหน้าไหน) คุณขอดู แก้ไข หรือลบข้อมูลได้ผ่านผู้ดูแลระบบ":
-        "Your phone and LINE ID are shown only to people who need to contact you. The system records when you were last active for security (not which pages you open). You can ask an administrator to view, correct or delete your data.",
+    "เบอร์โทรและ LINE ID จะเห็นเฉพาะผู้ที่ต้องติดต่อเท่านั้น ระบบเก็บเวลาเริ่มใช้และเวลาใช้งานล่าสุดเพื่อดูแลความปลอดภัย (ไม่เก็บว่าเปิดหน้าไหน) คุณขอดู แก้ไข หรือลบข้อมูลได้ผ่านผู้ดูแลระบบ":
+        "Your phone and LINE ID are shown only to people who need to contact you. The system records when you started using it and when you were last active, for security (not which pages you open). You can ask an administrator to view, correct or delete your data.",
     "ข้าพเจ้ายินยอมให้เก็บและใช้ข้อมูลตามวัตถุประสงค์ข้างต้น": "I consent to the collection and use of my data for the purposes above",
     "กรุณาเลือกเพศ": "Please select a gender", "กรุณากรอกชื่อและนามสกุล": "Please enter your first and last name",
     "อีเมลไม่ถูกต้อง": "The email address is not valid", "อีเมลนี้ลงทะเบียนแล้ว": "This email is already registered",
