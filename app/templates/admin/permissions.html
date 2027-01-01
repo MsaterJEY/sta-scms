@@ -2,16 +2,111 @@
 {% import "macros.html" as m with context %}
 {% block title %}สิทธิ์{% endblock %}
 {% block content %}
-{% call m.page_header('สิทธิ์ตามบทบาท', 'สิทธิ์ locked ผูกกับตำแหน่งตายตัว ไม่มีตัวเลือกให้เพิ่มหรือย้าย แม้แต่ผู้ดูแลระบบ') %}{% endcall %}
-<div class="card"><div class="table-responsive"><table class="table table-sm mb-0">
-  <thead><tr><th>สิทธิ์</th><th>บทบาทตั้งต้น</th><th>บทบาทเพิ่มเติม</th></tr></thead><tbody>
+{% call m.page_header('สิทธิ์ตามบทบาท', 'กด "แก้ไข" เพื่อเพิ่มบทบาทให้สิทธิ์ และดูผลก่อนบันทึก สิทธิ์ที่มีป้าย locked ผูกกับตำแหน่ง แก้ไม่ได้แม้เป็นผู้ดูแลระบบ') %}{% endcall %}
+<div class="card"><div class="table-responsive"><table class="table align-middle mb-0 perm-table">
+  <thead><tr><th>สิทธิ์</th><th>บทบาทตั้งต้น</th><th>บทบาทเพิ่มเติม</th><th><span class="visually-hidden">จัดการ</span></th></tr></thead><tbody>
   {% for code, p in perms.items() %}{% set name, roles, locked = p %}
   <tr><td><div class="fw-semibold small">{{ name }}</div><code class="small">{{ code }}</code></td>
-    <td class="small">{% for r in roles %}<span class="badge text-bg-light">{{ role_labels.get(r, r) }}</span> {% endfor %}</td>
-    <td>{% if locked %}<span class="badge text-bg-dark"><i class="bi bi-lock-fill"></i> locked</span>
-      {% else %}<form method="post" class="d-flex flex-wrap gap-1 align-items-center">{{ m.csrf() }}<input type="hidden" name="perm" value="{{ code }}">
-        <select class="form-select form-select-sm" name="roles" multiple size="3" style="min-width:200px">
-          {% for r, l in role_labels.items() if r not in roles %}<option value="{{ r }}" {% if r in (extra.get(code) or []) %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
-        <button class="btn btn-sm btn-outline-success">บันทึก</button></form>{% endif %}</td></tr>
+    <td><div class="role-chips">{% for r in roles %}<span class="role-chip">{{ role_labels.get(r, r) }}</span>{% endfor %}</div></td>
+    {% if locked %}<td><span class="badge text-bg-dark"><i class="bi bi-lock-fill"></i> locked</span></td><td></td>
+    {% else %}<td><div class="role-chips">{% for r in data.perms[code].extra %}<span class="role-chip {{ 'is-wide' if r == 'STUDENT' else 'is-extra' }}">{{ role_labels[r] }}</span>{% else %}<span class="text-secondary small">ไม่มี</span>{% endfor %}</div></td>
+    <td class="text-end"><button type="button" class="btn btn-sm btn-outline-success text-nowrap" data-perm-edit="{{ code }}" aria-label="แก้ไขบทบาทของสิทธิ์ {{ name }}"><i class="bi bi-pencil me-1"></i>แก้ไข</button></td>{% endif %}</tr>
   {% endfor %}</tbody></table></div></div>
+
+<dialog class="app-dialog perm-dialog" id="permDialog" aria-labelledby="permTitle">
+  <form method="post" id="permForm">{{ m.csrf() }}<input type="hidden" name="perm"><input type="hidden" name="was">
+    <div class="perm-head"><div class="small text-secondary">ใครมีสิทธิ์นี้ได้บ้าง</div><h2 class="h5 mb-0" id="permTitle"></h2></div>
+    <div class="perm-body">
+      <div class="perm-pick">
+        {% for title, codes in groups %}<fieldset><legend>{{ title }}</legend>
+          {% for r in codes %}<label class="perm-opt"><input class="form-check-input" type="checkbox" name="roles" value="{{ r }}"><span class="perm-opt-name">{{ role_labels[r] }}</span><span class="perm-opt-note"></span></label>{% endfor %}
+        </fieldset>{% endfor %}
+      </div>
+      <div class="perm-result"><h3 class="h6">ผลหลังบันทึก</h3>
+        <div id="permPreview" aria-live="polite"></div>
+        <label class="perm-wide" id="permWide" hidden><input class="form-check-input" type="checkbox" name="confirm_wide" value="1"><span>ยืนยันให้สิทธิ์นี้กับนักศึกษาคณะวิทยาศาสตร์ฯ ทุกคนที่มีบัญชี รวมคนที่สมัครใหม่ในอนาคต</span></label>
+      </div>
+    </div>
+    <div class="perm-brief" id="permBrief" aria-hidden="true"></div>
+    <div class="dlg-actions"><button type="button" class="btn btn-outline-secondary btn-pill" data-dialog-close>ยกเลิก</button><button class="btn btn-sta btn-pill" id="permSave" disabled>บันทึก</button></div>
+  </form>
+</dialog>
+<script type="application/json" id="permData">{{ data|tojson }}</script>
+{% endblock %}
+{% block scripts %}
+<script>
+(() => {
+  const D = JSON.parse(document.getElementById('permData').textContent);
+  const dlg = document.getElementById('permDialog'), form = document.getElementById('permForm');
+  const out = document.getElementById('permPreview'), wide = document.getElementById('permWide'), save = document.getElementById('permSave');
+  const boxes = [...form.querySelectorAll('input[name=roles]')];
+  const SHOW = 12;
+  let cur = null;
+  const el = (tag, cls, text) => { const n = document.createElement(tag); n.className = cls; if (text != null) n.textContent = text; return n; };
+  const people = (roles) => new Set(roles.flatMap((r) => D.members[r] || []));
+
+  function rows(title, icon, cls, roles) {
+    if (!roles.length) return;
+    const box = el('div', `perm-diff ${cls}`);
+    const head = el('div', 'perm-diff-head'); head.append(el('i', `bi bi-${icon}`), ` ${title}`); box.append(head);
+    roles.forEach((r) => box.append(el('div', 'perm-diff-row', `${D.labels[r]} (${people([r]).size} คน)`)));
+    out.append(box);
+  }
+
+  function render() {
+    const picked = boxes.filter((b) => b.checked && !b.disabled).map((b) => b.value);
+    const add = picked.filter((r) => !cur.extra.includes(r)), del = cur.extra.filter((r) => !picked.includes(r));
+    const before = people([...cur.base, ...cur.extra]), after = people([...cur.base, ...picked]);
+    const gain = [...after].filter((i) => !before.has(i)), lose = [...before].filter((i) => !after.has(i));
+    out.replaceChildren();
+    if (!add.length && !del.length) out.append(el('p', 'text-secondary small mb-2', 'ยังไม่ได้เปลี่ยนอะไร ติ๊กบทบาทเพื่อดูผล'));
+    rows('เพิ่ม', 'plus-circle-fill', 'is-add', add);
+    rows('ถอน', 'dash-circle-fill', 'is-del', del);
+    const total = el('div', 'perm-total');
+    total.append(el('b', '', `${after.size} คน`), ' มีสิทธิ์นี้');
+    if (add.length || del.length) total.append(el('div', 'small text-secondary', `เดิม ${before.size} คน · ได้เพิ่ม ${gain.length} · เสียสิทธิ์ ${lose.length}`));
+    out.append(total);
+    const list = (title, ids, cls) => {
+      const names = ids.filter((i) => D.names[i]).map((i) => D.names[i]).sort((a, b) => a.localeCompare(b, 'th'));
+      const shown = names.slice(0, SHOW), rest = ids.length - shown.length;
+      if (!ids.length) return;
+      out.append(el('div', 'perm-names-title', title));
+      const wrap = el('div', 'role-chips');
+      shown.forEach((n) => wrap.append(el('span', `role-chip ${cls}`, n)));
+      if (rest) wrap.append(el('span', 'small text-secondary', shown.length ? `และอีก ${rest} คน` : `${rest} คน`));
+      out.append(wrap);
+    };
+    list('ผู้ที่จะเสียสิทธิ์', lose, 'is-lost');
+    list('ผู้ที่จะได้สิทธิ์เพิ่ม', gain, 'is-extra');
+    list('ผู้ที่มีสิทธิ์อยู่แล้ว', [...after].filter((i) => before.has(i)), '');
+    document.getElementById('permBrief').textContent = add.length || del.length
+      ? `เพิ่ม ${add.length} บทบาท · ถอน ${del.length} บทบาท · รวม ${after.size} คนมีสิทธิ์${add.includes('STUDENT') ? ' · เลื่อนลงเพื่อยืนยัน' : ''}` : `${after.size} คนมีสิทธิ์นี้ (ยังไม่ได้เปลี่ยน)`;
+    const askWide = add.includes('STUDENT'), ok = wide.querySelector('input');
+    wide.hidden = !askWide;
+    if (!askWide) ok.checked = false;
+    save.disabled = !(add.length || del.length) || (askWide && !ok.checked);
+  }
+
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-perm-edit]');
+    if (!btn) return;
+    const code = btn.dataset.permEdit;
+    cur = D.perms[code];
+    form.elements.perm.value = code;
+    form.elements.was.value = cur.extra.join(',');
+    document.getElementById('permTitle').textContent = cur.name;
+    boxes.forEach((b) => {
+      const base = cur.base.includes(b.value);
+      b.disabled = base;
+      b.checked = base || cur.extra.includes(b.value);
+      b.closest('label').querySelector('.perm-opt-note').textContent = `${base ? 'ตั้งต้น · ' : ''}${people([b.value]).size} คน`;
+    });
+    wide.querySelector('input').checked = false;
+    render();
+    dlg.showModal();
+    form.querySelector('.perm-body').scrollTop = 0;
+  });
+  form.addEventListener('change', render);
+})();
+</script>
 {% endblock %}

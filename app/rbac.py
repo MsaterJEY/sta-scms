@@ -65,6 +65,14 @@ ROLE_LABELS = {
     "ADVISOR": "อาจารย์ที่ปรึกษา", "SYS_ADMIN": "ผู้ดูแลระบบ",
 }
 
+# กลุ่มบทบาทในหน้าต่างแก้ไขสิทธิ์
+ROLE_GROUPS = [
+    ("ตำแหน่งบริหาร", ["PRES", "PRES_SEC", "ADMIN_VP", "ADMIN_SEC", "PERSONNEL_HEAD", "EQUIP_HEAD"]),
+    ("กองและฝ่าย", ["DIV_VP", "DIV_SEC", "UNIT_HEAD", "PR", "PR_DRAFT"]),
+    ("กลุ่มที่มีหลายคน", ["BOARD", "COMM", "SUBCOMM", "STUDENT"]),
+    ("อื่น ๆ", ["ADVISOR", "SYS_ADMIN"]),
+]
+
 # ---------- ระดับผู้ดูแลระบบ ----------
 # เก็บใน users.admin_level คู่กับ system_roles=["SYS_ADMIN"] หลักการ: จัดการได้เฉพาะบัญชีที่ระดับต่ำกว่าตัวเอง
 ADMIN, GRANTOR, OWNER = 1, 2, 3
@@ -176,12 +184,12 @@ def _roles_from(user, holdings):
     return roles
 
 
-def _fallback_roles(holdings, year=None):
+def _fallback_roles(holdings, year=None, vacant=None):
     mine = {h["position"].get("function_code") or h["position"].get("code") for h in holdings}
     out = set()
     if not mine:
         return out
-    for p in vacant_fallback_positions(year):
+    for p in vacant_fallback_positions(year) if vacant is None else vacant:
         if mine & set(p.get("fallback_functions") or []):
             out.update(FUNCTIONS.get(p.get("function_code") or "", ("", []))[1] or [])
     return out
@@ -232,6 +240,25 @@ def holders_of_role(role, year=None):
                 for h in repo().where("position_holders", position_id=q["id"], academic_year=year, status="ACTIVE"):
                     users.add(h["user_id"])
     return users
+
+
+def members_by_role(year=None):
+    """(บัญชีที่ใช้งานอยู่, {บทบาท: {user_id}}) รวมสิทธิ์สำรอง อ่านข้อมูลครั้งเดียวทั้งชุด ให้ผลตรงกับ can()"""
+    year = year or current_year()
+    users = [u for u in repo().all("users") if u.get("status") == "ACTIVE"]
+    positions = {p["id"]: p for p in repo().all("positions")}
+    holdings, held = {}, set()
+    for h in repo().where("position_holders", academic_year=year, status="ACTIVE"):
+        held.add(h["position_id"])
+        if h["position_id"] in positions:
+            holdings.setdefault(h["user_id"], []).append(dict(h, position=positions[h["position_id"]]))
+    vacant = [p for p in positions.values() if p.get("has_fallback") and in_year(p, year) and p["id"] not in held]
+    out = {r: set() for r in ROLE_LABELS}
+    for u in users:
+        mine = holdings.get(u["id"], [])
+        for r in _roles_from(u, mine) | _fallback_roles(mine, vacant=vacant):
+            out.setdefault(r, set()).add(u["id"])
+    return users, out
 
 
 # ---------- ผู้ใช้ปัจจุบัน (แคชต่อ 1 request) ----------

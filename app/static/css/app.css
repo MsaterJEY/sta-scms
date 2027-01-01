@@ -792,3 +792,41 @@ main[aria-busy="true"] .card, main[aria-busy="true"] .accordion { opacity: .55; 
 @media (min-width: 992px) { .side-foot { position: sticky; bottom: 0; background: var(--sta-bg); } }
 @media (max-width: 767.98px) { .view-tools { top: auto; bottom: 1.25rem; transform: none; } }
 @media print { .view-tools { display: none; } }
+
+/* ---------- หน้าสิทธิ์: ป้ายบทบาทและหน้าต่างแก้ไขพร้อมผลก่อนบันทึก ---------- */
+.role-chips { display: flex; flex-wrap: wrap; gap: .3rem; align-items: center; }
+.role-chip { padding: .15rem .6rem; border-radius: 50rem; background: #EEF2EF; color: var(--sta-text); font-size: .78rem; line-height: 1.5; }
+.role-chip.is-extra { background: #DDF0E4; color: var(--sta-primary-dark); font-weight: 600; }
+.role-chip.is-wide { background: #FBEBC0; color: #5c4300; font-weight: 600; }
+.role-chip.is-lost { background: #FBE2DF; color: #8a1f14; }
+.perm-dialog { width: min(56rem, calc(100vw - 2rem)); padding: 0; overflow: hidden; }
+.perm-dialog form { display: flex; flex-direction: column; max-height: calc(100dvh - 2rem); }
+.perm-head { padding: 1.25rem 1.5rem .9rem; border-bottom: 1px solid var(--sta-border); }
+.perm-body { flex: 1; min-height: 0; overflow-y: auto; display: grid; }
+.perm-pick { padding: 1rem 1.5rem; }
+.perm-pick legend { font-size: .82rem; font-weight: 600; color: #5c6b63; margin: 0 0 .25rem; }
+.perm-pick fieldset + fieldset { margin-top: .9rem; }
+.perm-opt { display: flex; align-items: center; gap: .6rem; padding: .4rem .6rem; border-radius: .6rem; cursor: pointer; }
+.perm-opt:hover { background: var(--sta-soft); }
+.perm-opt .form-check-input { margin: 0; flex: none; width: 1.15rem; height: 1.15rem; }
+.perm-opt-name { flex: 1; }
+.perm-opt-note { font-size: .78rem; color: #66736b; white-space: nowrap; }
+.perm-opt:has(:disabled) { cursor: default; background: none; }
+.perm-result { padding: 1rem 1.5rem; background: #F6F8F6; }
+.perm-diff { padding: .55rem .8rem; border-radius: .7rem; margin-bottom: .5rem; font-size: .9rem; }
+.perm-diff-head { font-weight: 600; }
+.perm-diff.is-add { background: #DDF0E4; color: var(--sta-primary-dark); }
+.perm-diff.is-del { background: #FBE2DF; color: #8a1f14; }
+.perm-total { margin: .75rem 0 .25rem; } .perm-total b { font-size: 1.25rem; }
+.perm-names-title { margin: .7rem 0 .3rem; font-size: .82rem; font-weight: 600; }
+.perm-wide { display: flex; gap: .6rem; margin-top: 1rem; padding: .7rem .8rem; border-radius: .7rem; background: #FBEBC0; color: #5c4300; font-size: .88rem; cursor: pointer; }
+.perm-wide[hidden] { display: none; }
+.perm-wide .form-check-input { flex: none; margin-top: .15rem; }
+.perm-dialog .dlg-actions { margin: 0; padding: .9rem 1.5rem; border-top: 1px solid var(--sta-border); }
+@media (min-width: 768px) {
+  .perm-body { grid-template-columns: 1fr 1fr; overflow: hidden; grid-template-rows: minmax(0, 1fr); }
+  .perm-pick, .perm-result { overflow-y: auto; scrollbar-width: thin; }
+}
+.perm-brief { padding: .6rem 1.5rem 0; border-top: 1px solid var(--sta-border); font-size: .85rem; font-weight: 600; text-align: center; }
+.perm-brief + .dlg-actions { border-top: 0; padding-top: .6rem; }
+@media (min-width: 768px) { .perm-brief { display: none; } .perm-brief + .dlg-actions { border-top: 1px solid var(--sta-border); padding-top: .9rem; } }

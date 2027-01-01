@@ -1545,6 +1545,27 @@ with app.app_context():
     r = admin.post("/admin/permissions", data={"perm": "admin.manage", "roles": ["PRES"]})
     check(r.status_code == 403, "admin.manage is locked")
 
+    print("== permission editor")
+    from app.rbac import PERMISSIONS, can, members_by_role, permission_roles
+    stored = lambda: (repo().get("system_settings", "permission_extra") or {}).get("faq.manage") or []
+    post = lambda **kw: admin.post("/admin/permissions", data=dict({"perm": "faq.manage"}, **kw), follow_redirects=True).get_data(as_text=True)
+    page = get_ok(admin, "/admin/permissions", "permissions page").get_data(as_text=True)
+    check("permData" in page and 'data-perm-edit="faq.manage"' in page and 'data-perm-edit="audit.view"' not in page, "only unlocked permissions can be edited")
+    html = post(roles=["PERSONNEL_HEAD", "DIV_SEC", "NOPE"], was="")
+    check(stored() == ["PERSONNEL_HEAD"] and "เพิ่ม หัวหน้าฝ่ายบุคลากร" in html, "extra role saved without base or unknown roles")
+    post(roles=["COMM"], was="")
+    check(stored() == ["PERSONNEL_HEAD"], "stale edit is rejected")
+    post(roles=["PERSONNEL_HEAD", "STUDENT"], was="PERSONNEL_HEAD")
+    check(stored() == ["PERSONNEL_HEAD"], "granting to all students needs confirmation")
+    post(roles=["PERSONNEL_HEAD", "STUDENT"], was="PERSONNEL_HEAD", confirm_wide="1")
+    check("STUDENT" in stored(), "confirmed wide grant saved")
+    users, members = members_by_role()
+    bad = [(u["id"], p) for p, v in PERMISSIONS.items() if not v[2] for u in users
+           if can(p, u) != any(u["id"] in members.get(r, ()) for r in permission_roles(p))]
+    check(not bad, f"preview members match real access {bad[:3]}")
+    html = post(was="PERSONNEL_HEAD,STUDENT")
+    check(stored() == [] and "ถอน" in html, "extra roles removed")
+
     print("== login lockout")
     lc = app.test_client()
     for _ in range(5):

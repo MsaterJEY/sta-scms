@@ -7,9 +7,9 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 from ..db import repo
 from ..exports import dataset
-from ..rbac import (ADMIN_LEVELS, FUNCTIONS, GRANTOR, OWNER, PERMISSIONS, ROLE_LABELS, admin_fields, admin_rank, can,
+from ..rbac import (ADMIN_LEVELS, FUNCTIONS, GRANTOR, OWNER, PERMISSIONS, ROLE_GROUPS, ROLE_LABELS, admin_fields, admin_rank, can,
                     can_manage_account, current_user, current_year, grantable_levels, holders_of_role, in_year, login_required,
-                    permission_required, roles_for, vacant_fallback_positions)
+                    members_by_role, permission_required, roles_for, vacant_fallback_positions)
 from ..seed import OLD_DIVISIONS, OLD_POSITIONS
 from ..services import audit, display_name, notify, send_email, user_map
 from ..utils import DEFAULT_SETTINGS, form_dt, now_iso, parse_dt, now, settings, sort_thai
@@ -588,17 +588,42 @@ def permissions():
         perm = request.form.get("perm")
         if perm not in PERMISSIONS or PERMISSIONS[perm][2]:
             abort(403)  # สิทธิ์ locked แก้ไม่ได้
-        roles = [r for r in request.form.getlist("roles") if r in ROLE_LABELS]
+        name, base, _ = PERMISSIONS[perm]
+        picked = set(request.form.getlist("roles"))
+        roles = [r for r in ROLE_LABELS if r in picked and r not in base]
         extra = {k: v for k, v in extra.items() if k != "id"}
-        old = extra.get(perm)
-        extra[perm] = roles
-        repo().set("system_settings", "permission_extra", extra)
-        audit("permission.update", "permission", perm, old=old, new=roles)
-        flash("บันทึกสิทธิ์แล้ว", "success")
+        old = [r for r in ROLE_LABELS if r in (extra.get(perm) or []) and r not in base]
+        # สรุปผลที่ผู้ดูแลเห็นคิดจากค่าเดิม ถ้ามีคนแก้ไปก่อนแล้วต้องให้ดูใหม่
+        if "was" in request.form and set(filter(None, request.form["was"].split(","))) != set(old):
+            flash("มีผู้ดูแลคนอื่นแก้สิทธิ์นี้ไปก่อนแล้ว กรุณาตรวจค่าล่าสุดแล้วแก้อีกครั้ง", "warning")
+            return redirect(url_for("admin.permissions"))
+        if "STUDENT" in roles and "STUDENT" not in old and not request.form.get("confirm_wide"):
+            flash("ยังไม่ได้บันทึก กรุณายืนยันการให้สิทธิ์กับนักศึกษาทุกคนก่อน", "danger")
+            return redirect(url_for("admin.permissions"))
+        added, removed = [r for r in roles if r not in old], [r for r in old if r not in roles]
+        if added or removed:
+            extra[perm] = roles
+            repo().set("system_settings", "permission_extra", extra)
+            audit("permission.update", "permission", perm, old=old, new=roles)
+            parts = [f"{label} {', '.join(ROLE_LABELS[r] for r in rs)}" for label, rs in (("เพิ่ม", added), ("ถอน", removed)) if rs]
+            flash(f"บันทึกสิทธิ์ \"{name}\" แล้ว: {' · '.join(parts)}", "success")
+        else:
+            flash("ไม่มีการเปลี่ยนแปลง", "info")
         return redirect(url_for("admin.permissions"))
     perms = {k: v for k, v in PERMISSIONS.items()
              if current_app.config.get("ACTIVITIES_ENABLED") or not k.startswith("act.")}
-    return render_template("admin/permissions.html", perms=perms, extra=extra, role_labels=ROLE_LABELS)
+    users, members = members_by_role()
+    # ส่งชื่อเฉพาะผู้มีบทบาทอื่นนอกจากนักศึกษา นักศึกษาทั่วไปแสดงเป็นจำนวน
+    named = set().union(*(ids for r, ids in members.items() if r != "STUDENT"))
+    no = {u["id"]: i for i, u in enumerate(users)}
+    data = {
+        "perms": {k: {"name": n, "base": base, "extra": [r for r in ROLE_LABELS if r in (extra.get(k) or []) and r not in base]}
+                  for k, (n, base, locked) in perms.items() if not locked},
+        "labels": ROLE_LABELS,
+        "members": {r: sorted(no[i] for i in ids) for r, ids in members.items()},
+        "names": {no[u["id"]]: display_name(u) for u in users if u["id"] in named},
+    }
+    return render_template("admin/permissions.html", perms=perms, data=data, role_labels=ROLE_LABELS, groups=ROLE_GROUPS)
 
 
 # ---------- Audit ----------
