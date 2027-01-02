@@ -17,6 +17,7 @@ import uuid
 from flask import has_request_context, request, session
 
 _repo = None
+GUARDS = "write_guards"  # ตัวกั้นการบันทึกพร้อมกัน เช่น ที่นั่งสุดท้ายของตำแหน่ง
 
 
 class LocalRepo:
@@ -73,6 +74,26 @@ class LocalRepo:
             c[str(doc_id)] = plus(c.get(str(doc_id)) or {}, by)
             self._write(db)
 
+    def guards(self, ids):
+        """สภาพปัจจุบันของตัวกั้น ใช้คู่กับ add_guarded"""
+        with self.lock:
+            rows = self._read().get(GUARDS, {})
+        return {i: (rows.get(i) or {}).get("n") or 0 for i in ids}
+
+    def add_guarded(self, col, data, seen):
+        """เพิ่มเอกสารเฉพาะเมื่อตัวกั้นทุกตัวยังเหมือนตอนอ่าน (seen จาก guards) คืนรหัส หรือ None ถ้ามีคนบันทึกตัดหน้า"""
+        with self.lock:
+            db = self._read()
+            rows = db.setdefault(GUARDS, {})
+            if any(((rows.get(i) or {}).get("n") or 0) != n for i, n in seen.items()):
+                return None
+            doc_id = uuid.uuid4().hex[:20]
+            for i, n in seen.items():
+                rows[i] = {"n": n + 1}
+            db.setdefault(col, {})[doc_id] = {k: v for k, v in data.items() if k != "id"}
+            self._write(db)
+        return doc_id
+
     def set_many(self, items):
         """เขียนหลายเอกสารในครั้งเดียว: items = [(collection, doc_id, data)]"""
         with self.lock:
@@ -110,8 +131,8 @@ class LocalRepo:
         return self.where(col)
 
     def since(self, col, field, value):
-        """เอกสารที่ค่าในฟิลด์ (เวลาแบบ ISO) ตั้งแต่ value เป็นต้นไป"""
-        return [d for d in self.where(col) if (d.get(field) or "") >= value]
+        """เอกสารที่ค่าในฟิลด์ (เวลา) ตั้งแต่ value เป็นต้นไป"""
+        return [d for d in self.where(col) if d.get(field) is not None and d[field] >= value]
 
     def latest(self, col, field, n):
         """n เอกสารล่าสุดตามฟิลด์เวลา"""
@@ -169,6 +190,32 @@ class FirestoreRepo:
         def inc(d):
             return {k: inc(v) if isinstance(v, dict) else Increment(v) for k, v in d.items()}
         self.client.collection(col).document(str(doc_id)).set(inc(by), merge=True)
+
+    def guards(self, ids):
+        """เลขลำดับปัจจุบันของตัวกั้น ใช้คู่กับ add_guarded"""
+        refs = [self.client.collection(GUARDS).document(i) for i in ids]
+        return {s.id: (s.to_dict() or {}).get("n") or 0 if s.exists else 0 for s in self.client.get_all(refs)}
+
+    def add_guarded(self, col, data, seen):
+        """เพิ่มเอกสารเฉพาะเมื่อตัวกั้นทุกตัวยังเหมือนตอนอ่าน คืน None ถ้ามีคนบันทึกตัดหน้า
+
+        ใบจองเลขลำดับถัดไป (<ตัวกั้น>_<เลข>) สร้างได้ครั้งเดียว คนที่อ่านเลขเดียวกันจึงบันทึกได้คนเดียว
+        Firestore บันทึกทั้งชุดหรือไม่บันทึกเลย ห้ามลบใบจองเก่า เพราะจะทำให้เลขเดิมถูกใช้ซ้ำได้
+        """
+        from google.api_core import exceptions as gx
+
+        ref = self.client.collection(col).document()
+        batch = self.client.batch()
+        for i, n in seen.items():
+            col_g = self.client.collection(GUARDS)
+            batch.create(col_g.document(f"{i}_{n + 1}"), {})
+            batch.set(col_g.document(i), {"n": n + 1})
+        batch.create(ref, {k: v for k, v in data.items() if k != "id"})
+        try:
+            batch.commit()
+        except gx.Conflict:  # รวม AlreadyExists (มีใบจองแล้ว) และ Aborted (ชนกันขณะบันทึก)
+            return None
+        return ref.id
 
     def set_many(self, items):
         """เขียนหลายเอกสารด้วย batch (1 round trip ต่อ 400 เอกสาร): items = [(collection, doc_id, data)]"""
@@ -228,6 +275,11 @@ CACHED = {"system_settings", "site_content", "positions", "divisions", "programs
           "announcements", "org_members", "org_charts", "calendar_entries", "approval_flows",
           "team_events", "team_positions", "team_applications", "join_rounds", "recruitment_rounds", "audit_logs", "site_stats"}
 CACHE_SECONDS = 300  # 5 นาที ข้อมูลส่วนตัวที่ต้องเห็นผลทันทีให้ใช้ fresh / fresh_where
+# รายการที่ยาวและมีคนเพิ่มหรือแก้บ่อย: {collection: ฟิลด์ที่แบ่งกลุ่ม} เมื่อต้องการค่าล่าสุดจะอ่านเฉพาะรายการที่เปลี่ยน ไม่อ่านใหม่ทั้งกลุ่ม
+LIVE = {"team_applications": "event_id"}
+STAMP = "synced_at"  # เวลาที่บันทึกครั้งล่าสุด (วินาที) CachedRepo ใส่ให้เองทุกครั้งที่เขียน
+STAMP_MARGIN = 20  # เผื่อนาฬิกาของเซิร์ฟเวอร์แต่ละเครื่องต่างกันและการบันทึกที่ใช้เวลานาน
+LIVE_RELOAD = 3600  # อ่านใหม่ทั้งกลุ่มอย่างน้อยทุก 1 ชั่วโมง เผื่อมีการแก้ในฐานข้อมูลโดยตรง
 
 
 def quota_exceeded(e):
@@ -235,11 +287,27 @@ def quota_exceeded(e):
     return type(e).__name__ in ("ResourceExhausted", "TooManyRequests")
 
 
+def wrote_at(col):
+    """เวลาที่ผู้ใช้คนนี้บันทึกข้อมูลใน collection นี้ครั้งล่าสุด (0 = ไม่มี)"""
+    w = session.get("wrote") or 0
+    return w.get(col, 0) if isinstance(w, dict) else w
+
+
+def note_writes():
+    """หลังบันทึก: จำว่าผู้ใช้คนนี้เขียน collection ใด เพื่อให้หน้าถัดไปอ่านสดเฉพาะส่วนนั้น"""
+    cols, t = request.environ.get("sta.wrote"), int(time.time())
+    if cols:
+        old = session.get("wrote")
+        old = old if isinstance(old, dict) else {}
+        session["wrote"] = dict({c: x for c, x in old.items() if t - x <= CACHE_SECONDS}, **{c: t for c in cols})
+
+
 class CachedRepo:
     """ครอบ repo จริง: จำผลอ่านของ CACHED ไว้ CACHE_SECONDS วินาที ในเครื่องเดียวกัน
 
     - อ่านค่าสดเสมอเมื่อบันทึกข้อมูล (ไม่ใช่ GET) และงาน cron ผู้ที่เพิ่งบันทึกจะไม่ได้ค่าที่จำไว้ก่อนการบันทึกของตน (อาจได้เซิร์ฟเวอร์คนละเครื่อง)
-    - เขียนแล้วล้างที่จำไว้ของ collection นั้นทันที
+    - เขียนแล้วล้างที่จำไว้ของ collection นั้นทันที ส่วนผู้เขียนจะอ่านสดเฉพาะ collection ที่ตนเพิ่งเขียน (session["wrote"])
+    - LIVE: รายการของแต่ละกลุ่มปรับตามเฉพาะที่เปลี่ยน แล้วเทียบจำนวนกับฐานข้อมูล ถ้าไม่ตรง (เช่น มีการลบ) จึงอ่านใหม่ทั้งกลุ่ม
     - โควตาเต็ม: ใช้ค่าเดิมที่เคยอ่านได้ ถ้าไม่มีจึงแจ้งข้อผิดพลาด
     """
 
@@ -247,13 +315,15 @@ class CachedRepo:
         self.inner = inner
         self.store = {}
         self.gates = {}
+        self.live = {}  # (collection, กลุ่ม) -> {at: เป็นปัจจุบัน ณ เวลา, full: เวลาที่อ่านทั้งกลุ่ม, docs}
+        self.fed = {}  # collection -> เวลาที่อ่านรายการที่เปลี่ยนล่าสุด
         self.lock = threading.Lock()
 
     @staticmethod
     def _may_use(col, at):
         return (has_request_context() and request.method in ("GET", "HEAD") and not request.path.startswith("/cron")
                 and time.time() - at < CACHE_SECONDS
-                and at > (session.get("wrote") or 0) + 1)
+                and at > wrote_at(col) + 1)
 
     def _valid(self, col, key):
         """ค่าที่จำไว้ (เวลาที่อ่าน, ค่า) ถ้าคำขอนี้ใช้ได้"""
@@ -294,16 +364,78 @@ class CachedRepo:
             self.store[(col, key)] = (started, copy.deepcopy(value))
         return value
 
-    def _forget(self, col):
+    def _live(self, col, group):
+        """รายการทั้งหมดของกลุ่มใน LIVE"""
+        asked = time.time()
+        t0 = request.environ.setdefault("sta.t0", asked) if has_request_context() else asked
+        reading = has_request_context() and request.method in ("GET", "HEAD")
+        need = t0 if reading else asked  # การบันทึกใช้ได้เฉพาะค่าที่เริ่มอ่านหลังจากที่ถาม
+        with self.lock:
+            gate = self.gates.setdefault((col, "live"), threading.Lock())
+        with gate:
+            kept = self.live.get((col, group))
+            if not kept or not (kept["at"] >= need or self._may_use(col, kept["at"])):
+                try:
+                    kept = self._sync(col, group, kept, need)
+                except Exception as e:
+                    if not (kept and quota_exceeded(e)):
+                        raise
+            return copy.deepcopy(list(kept["docs"].values()))
+
+    def _sync(self, col, group, kept, need):
+        """ปรับกลุ่มให้เป็นปัจจุบัน: อ่านเฉพาะที่เปลี่ยน (ครั้งเดียวใช้กับทุกกลุ่ม) แล้วเทียบจำนวน"""
+        key, match = (col, group), {LIVE[col]: group}
+        if kept and time.time() - kept["full"] < LIVE_RELOAD:
+            for again in (False, True):  # ครั้งที่สองเผื่อมีคนเพิ่มระหว่างอ่านกับนับ
+                if again or self.fed.get(col, 0) < need:
+                    self._feed(col)
+                kept = self.live[key]
+                if self.inner.count(col, **match) == len(kept["docs"]):
+                    return self._keep(key, dict(kept, at=self.fed[col]))
+        started = time.time()
+        docs = {d["id"]: d for d in self.inner.where(col, **match)}
+        self.fed.setdefault(col, started)
+        return self._keep(key, {"at": started, "full": started, "docs": docs})
+
+    def _feed(self, col):
+        """นำรายการที่เปลี่ยนตั้งแต่ครั้งก่อนมาใส่ทุกกลุ่มที่จำไว้"""
+        started = time.time()
+        oldest = min(k["full"] for (c, _), k in self.live.items() if c == col)
+        changed = self.inner.since(col, STAMP, max(self.fed.get(col, 0), oldest) - STAMP_MARGIN)
+        with self.lock:
+            for d in changed:
+                key = (col, d.get(LIVE[col]))
+                if key in self.live:
+                    self.live[key] = dict(self.live[key], docs=dict(self.live[key]["docs"], **{d["id"]: d}))
+            self.fed[col] = started
+
+    def _keep(self, key, kept):
+        with self.lock:
+            self.live[key] = kept
+        return kept
+
+    @staticmethod
+    def _stamp(col, data):
+        return dict(data, **{STAMP: time.time()}) if col in LIVE else data
+
+    def _forget(self, col, gone=None):
+        """gone: รหัสเอกสารที่ลบ"""
+        if col in CACHED and has_request_context():
+            request.environ.setdefault("sta.wrote", set()).add(col)
         with self.lock:
             for k in [k for k in self.store if k[0] == col]:
                 del self.store[k]
+            for k, kept in list(self.live.items()):
+                if k[0] == col:
+                    self.live[k] = dict(kept, at=0, docs={i: d for i, d in kept["docs"].items() if i != gone})
 
     def get(self, col, doc_id):
         return self._read(col, ("get", str(doc_id)), lambda: self.inner.get(col, doc_id),
                           lambda rows: next((d for d in rows if d["id"] == str(doc_id)), None))
 
     def where(self, col, **eq):
+        if col in LIVE and list(eq) == [LIVE[col]]:
+            return self._live(col, eq[LIVE[col]])
         return self._read(col, ("where", repr(sorted(eq.items()))), lambda: self.inner.where(col, **eq),
                           lambda rows: [d for d in rows if all(d.get(f) == v for f, v in eq.items())])
 
@@ -328,13 +460,22 @@ class CachedRepo:
 
     def add(self, col, data):
         try:
-            return self.inner.add(col, data)
+            return self.inner.add(col, self._stamp(col, data))
+        finally:
+            self._forget(col)
+
+    def guards(self, ids):
+        return self.inner.guards(ids)
+
+    def add_guarded(self, col, data, seen):
+        try:
+            return self.inner.add_guarded(col, self._stamp(col, data), seen)
         finally:
             self._forget(col)
 
     def set(self, col, doc_id, data, merge=False):
         try:
-            return self.inner.set(col, doc_id, data, merge=merge)
+            return self.inner.set(col, doc_id, self._stamp(col, data), merge=merge)
         finally:
             self._forget(col)
 
@@ -343,7 +484,7 @@ class CachedRepo:
         return self.inner.bump(col, doc_id, by)
 
     def set_many(self, items):
-        items = list(items)
+        items = [(c, i, self._stamp(c, d)) for c, i, d in items]
         try:
             return self.inner.set_many(items)
         finally:
@@ -352,7 +493,7 @@ class CachedRepo:
 
     def update(self, col, doc_id, data):
         try:
-            return self.inner.update(col, doc_id, data)
+            return self.inner.update(col, doc_id, self._stamp(col, data))
         finally:
             self._forget(col)
 
@@ -360,7 +501,7 @@ class CachedRepo:
         try:
             return self.inner.delete(col, doc_id)
         finally:
-            self._forget(col)
+            self._forget(col, gone=str(doc_id))
 
 
 def init_repo(app):

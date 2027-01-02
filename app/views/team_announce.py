@@ -106,10 +106,9 @@ def _access(eid):
 def announce_list():
     if not (is_manager() or can("team.announce")):
         abort(403)
-    apps = repo().all("team_applications")
     events = []
     for ev in repo().where("team_events", status="CLOSED"):
-        mine = [a for a in apps if a.get("event_id") == ev["id"]]
+        mine = repo().where("team_applications", event_id=ev["id"])
         ev["pending"] = sum(1 for a in mine if a.get("status") == "PENDING")
         ev["ready"] = sum(1 for a in mine if a.get("status") == "APPROVED" and not a.get("announced_round"))
         ev["listed"] = sum(1 for a in mine if a.get("status") == "APPROVED" and a.get("announced_round"))

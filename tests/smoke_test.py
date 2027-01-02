@@ -1000,6 +1000,89 @@ with app.app_context():
     page = get_ok(admin, "/reports/").get_data(as_text=True)
     check("1,502" in page and "cVisit" in page, "report shows visits with the daily chart")
 
+    print("== applicant list reads only what changed")
+    import threading
+    from app import db as _db
+    started = repo()
+    plain, seen = getattr(repo(), "inner", repo()), []
+
+    class Meter:
+        """นับจำนวนเอกสารที่อ่านจากฐานข้อมูลจริง"""
+        def __getattr__(self, name):
+            fn = getattr(plain, name)
+            if name not in ("get", "where", "all", "since", "latest", "count"):
+                return fn
+
+            def call(col, *a, **k):
+                out = fn(col, *a, **k)
+                seen.extend([col] * (max(1, len(out)) if isinstance(out, list) else 1))
+                return out
+            return call
+    try:
+        _db._repo = here = _db.CachedRepo(Meter())
+        there = _db.CachedRepo(Meter())  # เซิร์ฟเวอร์อีกเครื่อง
+        lev = repo().add("team_events", {"title": "งานคนเยอะ", "status": "OPEN", "start_date": "2099-04-01", "round": 1})
+        lp = repo().add("team_positions", {"event_id": lev, "name": "ที่นั่งเดียว", "division_id": "ACTIVITY", "quota": 1, "applicant_type": "ALL", "gender": "ANY"})
+        big = repo().add("team_positions", {"event_id": lev, "name": "รับเยอะ", "division_id": "ACTIVITY", "quota": 500, "applicant_type": "ALL", "gender": "ANY"})
+        old = (now() - timedelta(days=1))
+        for i in range(120):
+            plain.add("team_applications", {"event_id": lev, "position_id": big, "user_id": None, "full_name": f"คน {i:03}", "status": "PENDING",
+                                            "submitted_at": old.isoformat(), "round": 1})
+        ids = [a["id"] for a in plain.where("team_applications", event_id=lev)]
+        mgr = client_for("406765006")
+        apps_read = lambda: seen.count("team_applications")
+        page = lambda c=None: (c or mgr).get(f"/team/manage/{lev}/applicants").get_data(as_text=True)
+        check("คน 119" in page() and len(there.where("team_applications", event_id=lev)) == 120, "full list is read the first time")
+        seen.clear()
+        mgr.post(f"/team/application/{ids[0]}/status", data={"action": "REJECTED", "reason": "ทดสอบอ่านน้อย"})
+        check("ทดสอบอ่านน้อย" in page() and apps_read() <= 8, f"one decision shows at once without reading everyone ({apps_read()} reads)")
+        seen.clear()
+        check({a["id"]: a for a in there.where("team_applications", event_id=lev)}[ids[0]]["status"] == "REJECTED" and apps_read() <= 4, "another server sees the change")
+        plain.delete("team_applications", ids[1])
+        check(ids[1] not in {a["id"] for a in there.where("team_applications", event_id=lev)}, "a deletion elsewhere is noticed")
+        here.delete("team_applications", ids[2]); seen.clear()
+        check(len(here.where("team_applications", event_id=lev)) == 118, "a deletion here is noticed")
+        here.where("team_applications", event_id=lev)[0]["status"] = "x"
+        check(all(a["status"] != "x" for a in here.where("team_applications", event_id=lev)), "the kept list cannot be changed by a page")
+        racers = [client_for(c) for c in ("406765005", "406765009", "406765004", "406111011")]
+        seen.clear()
+        ts = [threading.Thread(target=lambda c=c: c.post(f"/team/position/{lp}/apply", data={"volunteer": "no"})) for c in racers]
+        [t.start() for t in ts]; [t.join() for t in ts]
+        won = plain.where("team_applications", position_id=lp)
+        check(len(won) == 1, f"four people at once, one seat: one gets it ({len(won)})")
+        rest = racers
+        for c in rest:
+            c.post(f"/team/position/{lp}/apply", data={"volunteer": "no"})
+        check(len(plain.where("team_applications", position_id=lp)) == 1, "a full position refuses everyone else")
+        winner = client_for(won[0]["student_code"])
+        ts = [threading.Thread(target=lambda: winner.post(f"/team/position/{big}/apply", data={"volunteer": "no"})) for _ in range(3)]
+        [t.start() for t in ts]; [t.join() for t in ts]
+        check(len(plain.where("team_applications", event_id=lev, user_id=won[0]["user_id"])) == 1, "the same person cannot apply twice")
+        loser = next(c for c in ("406765005", "406765009", "406765004", "406111011") if c != won[0]["student_code"])
+        lc = client_for(loser); lc.get("/team/"); seen.clear()
+        lc.post(f"/team/position/{big}/apply", data={"volunteer": "no"})
+        check("รับเยอะ" in lc.get("/team/my").get_data(as_text=True) and lc.get("/team/").status_code == 200 and apps_read() <= 20,
+              f"applying does not read everyone ({apps_read()} reads)")
+        check("406" in page() and loser in page(), "organizer sees the new applicant")
+        plain.update("team_events", lev, {"close_at": (now() - timedelta(minutes=1)).isoformat()})
+        here._forget("team_events")
+        lc.get("/team/")
+        last = client_for(next(c for c in ("406765004", "406111011") if c not in (loser, won[0]["student_code"])))
+        n_before = plain.count("team_applications", event_id=lev)
+        last.post(f"/team/position/{big}/apply", data={"volunteer": "no"})
+        check(plain.get("team_events", lev)["status"] == "CLOSED" and plain.count("team_applications", event_id=lev) == n_before, "no applications after the closing time")
+        with mgr.session_transaction() as ss:
+            ss.pop("wrote", None)
+        mgr.post(f"/team/application/{ids[5]}/status", data={"action": "APPROVED"})
+        with mgr.session_transaction() as ss:
+            check(set(ss["wrote"]) == {"team_applications", "audit_logs"}, f"only the saved parts are read again ({set(ss['wrote'])})")
+    finally:
+        _db._repo = started
+        for c_ in ("team_applications", "team_positions"):
+            for d in repo().where(c_, event_id=lev):
+                repo().delete(c_, d["id"])
+        repo().delete("team_events", lev)
+
     print("== team announcement, decline, extra round")
     psec = client_for("406765002")
     prs = client_for("406765008")

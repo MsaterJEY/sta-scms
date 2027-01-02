@@ -1,5 +1,4 @@
 """STA-SCMS ระบบบริหารจัดการสโมสรนักศึกษาคณะวิทยาศาสตร์เทคโนโลยีและการเกษตร"""
-import time
 
 from flask import Flask, make_response, render_template, request, session
 from flask.sessions import SecureCookieSessionInterface
@@ -7,7 +6,7 @@ from flask_wtf.csrf import CSRFProtect
 from werkzeug.exceptions import HTTPException
 
 from .config import Config
-from .db import init_repo, quota_exceeded, repo
+from .db import init_repo, note_writes, quota_exceeded, repo
 
 csrf = CSRFProtect()
 
@@ -150,7 +149,7 @@ def create_app(config_object=Config, **overrides):
     def remember_write(resp):
         """ผู้ที่เพิ่งบันทึกข้อมูลจะอ่านค่าสดช่วงหนึ่ง จึงเห็นผลทันที (ดู db.CachedRepo)"""
         if request.method not in ("GET", "HEAD", "OPTIONS") and session.get("uid") and request.endpoint not in ("presence.ping", "visits.visit", "auth.login"):
-            session["wrote"] = int(time.time())
+            note_writes()
         return resp
 
     @app.after_request

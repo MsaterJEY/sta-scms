@@ -9,6 +9,8 @@
   (activity_staff รหัส team_<ใบสมัคร>) จึงเช็กชื่อด้วย QR และได้ชั่วโมงกิจกรรม
 """
 import hashlib
+import random
+import time
 
 from flask import Blueprint, Response, abort, current_app, flash, redirect, render_template, request, url_for
 
@@ -322,10 +324,9 @@ def open_events():
 @bp.route("/")
 def index():
     events = open_events()
-    apps = repo().all("team_applications") if events else []
     div_names = {d["id"]: d.get("name") for d in repo().all("divisions")}
     for ev in events:
-        ev_apps = [a for a in apps if a.get("event_id") == ev["id"]]
+        ev_apps = repo().where("team_applications", event_id=ev["id"])
         pos = positions_of(ev["id"], ev_apps, div_names)
         ev["open_positions"] = [p for p in pos if not p["full"]]
         ev["full_count"] = len(pos) - len(ev["open_positions"])
@@ -402,6 +403,9 @@ def confirm(pid):
                            need_gender=not u.get("gender") and (pos.get("gender") or "ANY") != "ANY")
 
 
+APPLY_TRIES = 12
+
+
 @bp.route("/position/<pid>/apply", methods=["POST"])
 @login_required
 def apply(pid):
@@ -435,25 +439,32 @@ def apply(pid):
         u["gender"] = gender
     info = member_info(u)
     div_names = {d["id"]: d.get("name") for d in repo().all("divisions")}
-    why = eligibility(pos, u, info, div_names) or quota_block(pos, tally(pos, apps), gender, info["type"])
+    why = eligibility(pos, u, info, div_names)
     if why:
         flash(why, "danger")
         return back
-    aid = repo().add("team_applications", {
+    data = {
         "event_id": ev["id"], "position_id": pid, "user_id": u["id"], "full_name": display_name(u),
         "student_code": u.get("student_code") or "", "year_level": u.get("year_level"),
         "home_division_id": info["division_id"], "member_type": info["type"], "gender": gender,
         "status": "PENDING", "submitted_at": now_iso(), "added_by": None,
         "volunteer_club": no_hours, "no_hours": no_hours, "round": round_no(ev),
-    })
-    # ตรวจซ้ำหลังบันทึก: ถ้ามีคำขอที่มาก่อนทำให้ซ้ำหรือเกินโควตา (กดพร้อมกัน) ให้ถอนรายการนี้ออก
-    rows = sorted(repo().where("team_applications", event_id=ev["id"]), key=lambda a: (a.get("submitted_at") or "", a["id"]))
-    before = rows[:next((i for i, a in enumerate(rows) if a["id"] == aid), len(rows))]
-    lost = "คุณได้สมัครเข้าร่วมกิจกรรมนี้ไปแล้ว" if any(
-        a.get("user_id") == u["id"] and is_open_to(a) for a in before) else quota_block(
-        pos, tally(pos, before), gender, info["type"])
-    if lost:
-        repo().delete("team_applications", aid)
+    }
+    # กดพร้อมกันหลายคน: บันทึกได้เฉพาะเมื่อไม่มีใครสมัครตำแหน่งนี้ (หรือคนเดียวกันสมัครกิจกรรมนี้) ระหว่างที่ตรวจ ถ้ามีต้องตรวจใหม่
+    aid, lost = None, "ขณะนี้มีผู้สมัครพร้อมกันจำนวนมาก กรุณากดสมัครอีกครั้ง"
+    for _ in range(APPLY_TRIES):
+        seen = repo().guards([f"position_{pid}", f"applicant_{ev['id']}_{u['id']}"])
+        apps = repo().where("team_applications", event_id=ev["id"])
+        why = "คุณได้สมัครเข้าร่วมกิจกรรมนี้ไปแล้ว" if any(
+            a.get("user_id") == u["id"] and is_open_to(a) for a in apps) else quota_block(pos, tally(pos, apps), gender, info["type"])
+        if why:
+            lost = why
+            break
+        aid = repo().add_guarded("team_applications", dict(data, submitted_at=now_iso()), seen)
+        if aid:
+            break
+        time.sleep(random.uniform(.05, .3))
+    if not aid:
         flash(lost, "danger")
         return back
     audit("team.apply", "team_application", aid)
@@ -492,11 +503,11 @@ def manage():
     if denied:
         return denied
     events = sort_events(repo().all("team_events"))
-    apps = repo().all("team_applications")
     for ev in events:
-        ev["applicant_count"] = sum(1 for a in apps if a.get("event_id") == ev["id"] and a.get("status") not in INACTIVE)
-        ev["to_announce"] = sum(1 for a in apps if a.get("event_id") == ev["id"] and a.get("status") == "APPROVED" and not a.get("announced_round"))
-        ev["pending_count"] = sum(1 for a in apps if a.get("event_id") == ev["id"] and a.get("status") == "PENDING")
+        apps = repo().where("team_applications", event_id=ev["id"])
+        ev["applicant_count"] = sum(1 for a in apps if a.get("status") not in INACTIVE)
+        ev["to_announce"] = sum(1 for a in apps if a.get("status") == "APPROVED" and not a.get("announced_round"))
+        ev["pending_count"] = sum(1 for a in apps if a.get("status") == "PENDING")
         ev["dates"] = date_range(ev)
         ev["open_late"] = ev.get("status") == "WAITING" and bool(ev.get("open_at")) and ev["open_at"] <= now_iso()  # ถึงเวลาแต่ไม่มีตำแหน่ง
     stats = {k: sum(1 for e in events if e.get("status") == k) for k in EVENT_STATUS}
