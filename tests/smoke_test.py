@@ -638,6 +638,51 @@ with app.app_context():
     for x in om:
         repo().delete("org_members", x)
 
+    print("== read cache and database limit")
+    from app import db as _db
+    class ResourceExhausted(Exception):
+        pass
+    real, reads = _db._repo, []
+    class Counting:
+        broken = False
+        def __getattr__(self, name):
+            fn = getattr(real, name)
+            def call(col, *a, **k):
+                if name in ("get", "where", "all", "since"):
+                    if self.broken:
+                        raise ResourceExhausted("quota")
+                    reads.append(col)
+                return fn(col, *a, **k)
+            return call if name != "set_many" else fn
+    slow = Counting()
+    _db._repo = _db.CachedRepo(slow)
+    try:
+        adm = client_for("admin@demo.local")
+        with adm.session_transaction() as ss:
+            ss.pop("wrote", None)
+        reads.clear(); adm.get("/app/")
+        check(reads.count("system_settings") <= 3, f"settings are read once per page, not every time ({reads.count('system_settings')})")
+        reads.clear(); adm.get("/app/")
+        check("system_settings" not in reads and "users" in reads, "next page reuses settings but reads the account fresh")
+        adm.post("/manage/banners", data={"action": "hero", "hero_title": "ทดสอบแคช"})
+        check("ทดสอบแคช" in adm.get("/").get_data(as_text=True) and "ทดสอบแคช" in pub.get("/").get_data(as_text=True), "a saved change shows at once")
+        with app.test_request_context("/"):
+            a1 = repo().get("site_content", "home_hero"); a1["title"] = "x"
+            check(repo().get("site_content", "home_hero")["title"] == "ทดสอบแคช", "cached data cannot be changed by a page")
+        with app.test_request_context("/", method="POST"):
+            reads.clear(); repo().get("site_content", "home_hero")
+            check(reads == ["site_content"], "saving always works on fresh data")
+        slow.broken = True
+        app.config["PROPAGATE_EXCEPTIONS"] = False
+        check(app.test_client().get("/login").status_code == 200, "pages with remembered data still open when the limit is reached")
+        r = adm.get("/app/")
+        check(r.status_code == 503 and "เต็มโควตา" in r.get_data(as_text=True) and r.headers.get("Retry-After"), "limit reached shows a clear page")
+        check(app.test_client().get("/no-such-page").status_code in (404, 503), "unknown page does not crash")
+    finally:
+        app.config["PROPAGATE_EXCEPTIONS"] = None
+        _db._repo = real
+        repo().delete("site_content", "home_hero")
+
     print("== online users")
     onl = client_for("406765009")
     onl_id = repo().where("users", student_code="406765009")[0]["id"]

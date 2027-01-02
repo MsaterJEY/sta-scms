@@ -1,9 +1,12 @@
 """STA-SCMS ระบบบริหารจัดการสโมสรนักศึกษาคณะวิทยาศาสตร์เทคโนโลยีและการเกษตร"""
-from flask import Flask, render_template, request
+import time
+
+from flask import Flask, make_response, render_template, request, session
 from flask_wtf.csrf import CSRFProtect
+from werkzeug.exceptions import HTTPException
 
 from .config import Config
-from .db import init_repo, repo
+from .db import init_repo, quota_exceeded, repo
 
 csrf = CSRFProtect()
 
@@ -18,6 +21,16 @@ OPEN_ENDPOINTS = WEBSITE_ENDPOINTS | {
     "static", "auth.parse_code", "auth.logout", "org.chart", "org.photo", "announcements.cover", "team.cover",
     "tickets.detail", "tickets.action", "line.webhook", "cron.daily", "calendar.index", "presence.ping",
 }
+
+
+FAILED_PAGE = """<!doctype html><html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>เว็บขัดข้องชั่วคราว</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f5f9f6;color:#123b2b;font-family:Kanit,"Leelawadee UI",Tahoma,sans-serif}
+main{max-width:30rem;margin:1rem;padding:2rem;text-align:center;background:#fff;border:1px solid #dce8e1;border-radius:1.25rem}h1{font-size:1.4rem;margin:0 0 .75rem}p{line-height:1.7;margin:.4rem 0}
+small{color:#5d6f66}a{display:inline-block;margin-top:1rem;padding:.6rem 1.4rem;border-radius:.75rem;background:#07553b;color:#fff;text-decoration:none}</style></head>
+<body><main><h1>เว็บขัดข้องชั่วคราว</h1>
+{% if quota %}<p>วันนี้มีการใช้งานเต็มโควตาของฐานข้อมูลแล้ว ข้อมูลทั้งหมดยังอยู่ครบ</p><p>ระบบจะกลับมาใช้ได้เองประมาณ 15:00 น.</p><small lang="en">The site has reached today's database limit and will be back at about 3 pm (Thailand time).</small>
+{% else %}<p>ระบบทำรายการนี้ไม่สำเร็จ กรุณาลองใหม่อีกครั้ง ถ้ายังไม่ได้ให้แจ้งผู้ดูแลระบบ</p><small lang="en">Something went wrong. Please try again.</small>{% endif %}
+<br><a href="{{ home }}">ลองใหม่</a></main></body></html>"""
 
 
 def create_app(config_object=Config, **overrides):
@@ -101,6 +114,31 @@ def create_app(config_object=Config, **overrides):
     @app.errorhandler(413)
     def too_large(e):
         return render_template("error.html", code=413, message="ไฟล์ใหญ่เกินกำหนด"), 413
+
+    @app.errorhandler(Exception)
+    def failed(e):
+        """หน้าแจ้งปัญหาที่ไม่อ่านฐานข้อมูลเลย (หน้าปกติใช้ไม่ได้ถ้าฐานข้อมูลล่มหรือโควตาเต็ม)"""
+        if isinstance(e, HTTPException):
+            return e
+        if app.testing and app.config.get("PROPAGATE_EXCEPTIONS") is not False:
+            raise e
+        quota = quota_exceeded(e)
+        app.logger.exception("quota exceeded" if quota else "unhandled error")
+        code = 503 if quota else 500
+        if "text/html" not in request.headers.get("Accept", "text/html") and "*/*" not in request.headers.get("Accept", ""):
+            return {"ok": False, "error": "unavailable"}, code
+        resp = make_response(app.jinja_env.from_string(FAILED_PAGE).render(quota=quota, home="/"), code)
+        resp.headers["Cache-Control"] = "no-store"
+        if quota:
+            resp.headers["Retry-After"] = "600"
+        return resp
+
+    @app.after_request
+    def remember_write(resp):
+        """ผู้ที่เพิ่งบันทึกข้อมูลจะอ่านค่าสดช่วงหนึ่ง จึงเห็นผลทันที (ดู db.CachedRepo)"""
+        if request.method not in ("GET", "HEAD", "OPTIONS") and session.get("uid") and request.endpoint != "presence.ping":
+            session["wrote"] = int(time.time())
+        return resp
 
     @app.after_request
     def security_headers(resp):

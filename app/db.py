@@ -7,10 +7,14 @@
 การเรียงลำดับทำใน Python (ข้อมูลระดับหลักพันรายการ)
 """
 import base64
+import copy
 import json
 import os
 import threading
+import time
 import uuid
+
+from flask import has_request_context, request, session
 
 _repo = None
 
@@ -167,11 +171,109 @@ class FirestoreRepo:
         return [self._doc(s) for s in self.client.collection(col).where(filter=FieldFilter(field, ">=", value)).stream()]
 
 
+# ข้อมูลที่เปลี่ยนไม่บ่อยแต่ทุกหน้าอ่านซ้ำ จำไว้ชั่วคราวเพื่อประหยัดโควตาอ่านของ Firestore (ฟรี 50,000 เอกสารต่อวัน)
+CACHED = {"system_settings", "site_content", "positions", "divisions", "programs", "academic_years", "student_level_codes",
+          "announcement_categories", "faq_categories", "faqs", "ticket_categories", "equipment_categories", "home_banners",
+          "announcements", "org_members", "org_charts", "calendar_entries", "approval_flows"}
+CACHE_SECONDS = 60
+
+
+def quota_exceeded(e):
+    """ข้อผิดพลาดจาก Firestore ว่าใช้โควตาเต็ม (gRPC RESOURCE_EXHAUSTED / HTTP 429)"""
+    return type(e).__name__ in ("ResourceExhausted", "TooManyRequests")
+
+
+class CachedRepo:
+    """ครอบ repo จริง: จำผลอ่านของ CACHED ไว้ CACHE_SECONDS วินาทีในเครื่องเดียวกัน
+
+    - อ่านค่าสดเสมอเมื่อบันทึกข้อมูล (ไม่ใช่ GET) งาน cron และผู้ที่เพิ่งบันทึกไปไม่ถึง CACHE_SECONDS (อาจได้เซิร์ฟเวอร์คนละเครื่อง)
+    - เขียนแล้วล้างที่จำไว้ของ collection นั้นทันที
+    - โควตาเต็ม: ใช้ค่าเดิมที่เคยอ่านได้ ถ้าไม่มีจึงแจ้งข้อผิดพลาด
+    """
+
+    def __init__(self, inner):
+        self.inner = inner
+        self.store = {}
+        self.lock = threading.Lock()
+
+    @staticmethod
+    def _may_use():
+        return (has_request_context() and request.method in ("GET", "HEAD") and not request.path.startswith("/cron")
+                and time.time() - (session.get("wrote") or 0) > CACHE_SECONDS)
+
+    def _read(self, col, key, load):
+        if col not in CACHED:
+            return load()
+        hit = self.store.get((col, key))
+        # ในหนึ่งหน้าอ่านเรื่องเดิมครั้งเดียวพอ แม้เป็นผู้ที่เพิ่งบันทึก
+        mine = has_request_context() and request.method in ("GET", "HEAD") and hit and hit[0] >= request.environ.setdefault("sta.t0", time.time())
+        if hit and (mine or (self._may_use() and time.time() - hit[0] < CACHE_SECONDS)):
+            return copy.deepcopy(hit[1])
+        try:
+            value = load()
+        except Exception as e:
+            if hit and quota_exceeded(e):
+                return copy.deepcopy(hit[1])
+            raise
+        with self.lock:
+            self.store[(col, key)] = (time.time(), copy.deepcopy(value))
+        return value
+
+    def _forget(self, col):
+        with self.lock:
+            for k in [k for k in self.store if k[0] == col]:
+                del self.store[k]
+
+    def get(self, col, doc_id):
+        return self._read(col, ("get", str(doc_id)), lambda: self.inner.get(col, doc_id))
+
+    def where(self, col, **eq):
+        return self._read(col, ("where", repr(sorted(eq.items()))), lambda: self.inner.where(col, **eq))
+
+    def all(self, col):
+        return self._read(col, ("all",), lambda: self.inner.all(col))
+
+    def since(self, col, field, value):
+        return self.inner.since(col, field, value)
+
+    def add(self, col, data):
+        try:
+            return self.inner.add(col, data)
+        finally:
+            self._forget(col)
+
+    def set(self, col, doc_id, data, merge=False):
+        try:
+            return self.inner.set(col, doc_id, data, merge=merge)
+        finally:
+            self._forget(col)
+
+    def set_many(self, items):
+        items = list(items)
+        try:
+            return self.inner.set_many(items)
+        finally:
+            for col in {i[0] for i in items}:
+                self._forget(col)
+
+    def update(self, col, doc_id, data):
+        try:
+            return self.inner.update(col, doc_id, data)
+        finally:
+            self._forget(col)
+
+    def delete(self, col, doc_id):
+        try:
+            return self.inner.delete(col, doc_id)
+        finally:
+            self._forget(col)
+
+
 def init_repo(app):
     global _repo
     cred = app.config.get("FIREBASE_CREDENTIALS")
     if cred:
-        _repo = FirestoreRepo(cred)
+        _repo = CachedRepo(FirestoreRepo(cred))
         app.config["DB_BACKEND"] = "firestore"
     else:
         _repo = LocalRepo(app.config["LOCAL_DB_PATH"])
