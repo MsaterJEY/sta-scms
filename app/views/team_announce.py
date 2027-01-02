@@ -2,9 +2,11 @@
 
 ลำดับงาน: ปิดรับสมัคร -> พิจารณาครบทุกคน -> เลขาฝ่ายบริหารและสัมพันธ์กำหนดเวลาสละสิทธิ์
 -> เลขาฝ่ายบริหารฯ / เลขาฝ่ายประชาสัมพันธ์ / เลขานุการนายก (คนใดคนหนึ่ง) กดประกาศ -> แจ้งผู้สมัครทุกคน
--> ผู้ที่มีรายชื่อสละสิทธิ์ได้ถึงเวลาที่กำหนด -> ถ้ามีที่ว่าง เปิดรอบเก็บตก (ไม่มีตัวสำรอง) แล้วประกาศอีกครั้ง
+-> ผู้ที่มีรายชื่อสละสิทธิ์ได้ถึงเวลาที่กำหนด -> เลขาฝ่ายบริหารฯ แนบลิงก์/คิวอาร์โค้ดกลุ่ม ผู้ที่ไม่สละสิทธิ์เห็นเมื่อหมดเวลา
+-> ถ้ามีที่ว่าง เปิดรอบเก็บตก (ไม่มีตัวสำรอง) แล้วประกาศอีกครั้ง
 
 ข้อมูล: team_events.round / announced_round / announced_at / announced_by_name / deadlines {รอบ: เวลา}
+        group_link / group_qr_path (กลุ่มของทีมงาน) / group_told [รอบที่แจ้งลิงก์แล้ว]
         team_applications.result_hidden (พิจารณาแล้ว ยังไม่ประกาศ) / announced_round / announced_at / declined_at
 """
 from flask import Response, abort, flash, redirect, render_template, request, url_for
@@ -13,8 +15,9 @@ from ..db import repo
 from ..docx_form import DOCX_MIME, team_announcement
 from ..rbac import can, current_user, holders_of_role, login_required, permission_required
 from ..services import audit, display_name, notify, notify_each
+from ..storage import UploadError, delete_file, load_bytes, mimetype_for, save_bytes, validate_upload
 from ..utils import form_dt, now_iso, sort_thai, thai_date
-from .team import (APP_STATUS, _event, bp, can_decline, date_range, deadline_of, is_manager, positions_of, round_name, round_no,
+from .team import (APP_STATUS, _event, bp, can_decline, can_join, date_range, deadline_of, is_manager, positions_of, round_name, round_no,
                    sync_staff)
 
 ANNOUNCERS = ("ADMIN_SEC", "PR_SEC", "PRES_SEC")
@@ -47,8 +50,37 @@ def announced_groups(eid, apps):
     return _by_division(_rows(eid, [a for a in apps if a.get("status") == "APPROVED" and a.get("announced_round")]))
 
 
-def tell_ready(eid):
-    """ปิดรับสมัครแล้วและพิจารณาครบ: แจ้งผู้ที่ประกาศได้ 1 ครั้งต่อรอบ"""
+def tell_groups():
+    """หมดเวลาสละสิทธิ์แล้วและมีลิงก์กลุ่ม: แจ้งผู้ที่ไม่สละสิทธิ์ 1 ครั้งต่อรอบ ตรวจเมื่อมีคนเปิดหน้ารับสมัครทีมงานและในงานรายวัน"""
+    n = 0
+    for ev in repo().where("team_events", status="CLOSED") + repo().where("team_events", status="OPEN"):
+        if _rounds_to_tell(ev):
+            n += _tell_group(repo().fresh("team_events", ev["id"]) or {})
+    return n
+
+
+def _rounds_to_tell(ev):
+    """รอบที่ประกาศแล้ว หมดเวลาสละสิทธิ์แล้ว และยังไม่ได้แจ้งลิงก์กลุ่ม"""
+    if not (ev.get("group_link") or ev.get("group_qr_path")):
+        return []
+    return [int(k) for k, until in (ev.get("deadlines") or {}).items()
+            if int(k) <= int(ev.get("announced_round") or 0) and until < now_iso() and int(k) not in (ev.get("group_told") or [])]
+
+
+def _tell_group(ev):
+    rounds = _rounds_to_tell(ev)  # ตรวจซ้ำกับค่าล่าสุด กันแจ้งสองครั้ง
+    if not rounds:
+        return 0
+    repo().update("team_events", ev["id"], {"group_told": (ev.get("group_told") or []) + rounds})
+    people = [a for a in repo().fresh_where("team_applications", event_id=ev["id"])
+              if a.get("user_id") and a.get("announced_round") in rounds and can_join(ev, a)]
+    notify_each([(a["user_id"], f"เข้ากลุ่มทีมงาน {ev.get('title')}", "เปิดดูลิงก์หรือคิวอาร์โค้ดของกลุ่มได้ในสถานะการสมัครทีมงาน", url_for("team.my"))
+                 for a in people], event="TEAM")
+    return len(people)
+
+
+def tell_ready(eid, system=False):
+    """ปิดรับสมัครแล้วและพิจารณาครบ: แจ้งผู้ที่ประกาศได้ 1 ครั้งต่อรอบ (system = ปิดเองตามเวลา จึงแจ้งทุกคน)"""
     ev = repo().get("team_events", eid)
     if not ev or ev.get("status") != "CLOSED" or ev.get("ready_round") == round_no(ev):
         return
@@ -57,7 +89,7 @@ def tell_ready(eid):
             a.get("status") == "APPROVED" and not a.get("announced_round") for a in apps):
         return
     repo().update("team_events", eid, {"ready_round": round_no(ev)})
-    ids = set().union(*(holders_of_role(r) for r in ANNOUNCERS)) - {current_user()["id"]}
+    ids = set().union(*(holders_of_role(r) for r in ANNOUNCERS)) - ({current_user()["id"]} if not system else set())
     notify(list(ids), f"รายชื่อทีมงานพร้อมประกาศ: {ev.get('title')}", "ตรวจรายชื่อ กำหนดเวลาสละสิทธิ์ แล้วกดประกาศ",
            url_for("team.announce", eid=eid))
 
@@ -115,6 +147,8 @@ def announce(eid):
                            n_listed=len(listed), declined=declined, pending=pending, until=until, block=block, vacant=vacant,
                            n_rejected=sum(1 for a in rows if a.get("status") == "REJECTED" and a.get("result_hidden")),
                            dates=date_range(ev), now=now_iso(), manager=is_manager(),
+                           group_open=sum(1 for a in listed if a.get("user_id") and can_join(ev, a)),
+                           outsiders=sum(1 for a in listed if not a.get("user_id")),
                            extra_ok=ev.get("status") == "CLOSED" and bool(listed) and not fresh and not pending)
 
 
@@ -168,6 +202,63 @@ def announce_post(eid):
                 + [(a.get("user_id"), title, APP_STATUS["REJECTED"][0], url_for("team.my")) for a in failed], event="TEAM")
     flash(f"ประกาศรายชื่อ{round_name(n)}แล้ว {len(fresh)} คน และแจ้งผู้สมัครทุกคนแล้ว", "success")
     return back
+
+
+@bp.route("/manage/<eid>/group", methods=["POST"])
+@permission_required("team.group")
+def group(eid):
+    """เลขาฝ่ายบริหารและสัมพันธ์แนบลิงก์และ/หรือรูปคิวอาร์โค้ดของกลุ่ม แก้หลังแจ้งไปแล้ว ระบบแจ้งให้ใหม่"""
+    ev = _event(eid)
+    back = redirect(url_for("team.announce", eid=eid))
+    if not ev.get("announced_round"):
+        flash("ต้องประกาศรายชื่อก่อน จึงจะแนบลิงก์กลุ่มได้", "danger")
+        return back
+    f, old_qr = request.form, ev.get("group_qr_path")
+    if f.get("action") == "clear":
+        data = {"group_link": None, "group_qr_path": None, "group_told": []}
+    else:
+        link = f.get("link", "").strip()
+        if link and (not link.startswith("https://") or len(link) > 500 or any(c.isspace() for c in link)):
+            flash("ลิงก์กลุ่มต้องขึ้นต้นด้วย https://", "danger")
+            return back
+        data = {"group_link": link or None, "group_qr_path": None if f.get("remove_qr") else old_qr}
+        fs = request.files.get("qr")
+        if fs and fs.filename:
+            try:
+                data["group_qr_path"] = save_bytes("team", *validate_upload(fs, images_only=True, allow_pdf=False))
+            except UploadError as e:
+                flash(f"คิวอาร์โค้ด: {e}", "danger")
+                return back
+        if not data["group_link"] and not data["group_qr_path"]:
+            flash("กรุณาใส่ลิงก์หรือรูปคิวอาร์โค้ดของกลุ่มอย่างน้อย 1 อย่าง", "danger")
+            return back
+        if data["group_link"] == ev.get("group_link") and data["group_qr_path"] == old_qr:
+            return back
+        data["group_told"] = []
+    repo().update("team_events", eid, data)
+    if old_qr and old_qr != data["group_qr_path"]:
+        delete_file(old_qr)
+    audit("team.group_link", "team_event", eid, old={"link": ev.get("group_link")}, new={"link": data["group_link"], "qr": bool(data["group_qr_path"])})
+    if f.get("action") == "clear":
+        flash("ลบลิงก์กลุ่มแล้ว", "info")
+        return back
+    n = _tell_group(dict(ev, **data))
+    flash(f"บันทึกลิงก์กลุ่มแล้ว และแจ้งทีมงาน {n} คน" if n else "บันทึกลิงก์กลุ่มแล้ว ระบบจะแจ้งทีมงานเมื่อหมดเวลาสละสิทธิ์", "success")
+    return back
+
+
+@bp.route("/<eid>/group-qr")
+@login_required
+def group_qr(eid):
+    """รูปคิวอาร์โค้ดกลุ่ม ดูได้เฉพาะทีมงานที่ไม่สละสิทธิ์หลังหมดเวลา ผู้จัด และผู้แนบ"""
+    ev = repo().fresh("team_events", eid) or abort(404)
+    if not ev.get("group_qr_path"):
+        abort(404)
+    if not (is_manager() or can("team.announce") or any(
+            can_join(ev, a) for a in repo().fresh_where("team_applications", event_id=eid, user_id=current_user()["id"]))):
+        abort(403)
+    return Response(load_bytes(ev["group_qr_path"]), mimetype=mimetype_for(ev["group_qr_path"]),
+                    headers={"Cache-Control": "private, max-age=86400"})
 
 
 @bp.route("/application/<aid>/decline", methods=["POST"])

@@ -8,7 +8,7 @@
 <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('team.manage') }}">กลับ</a>
 {% endcall %}
 
-<div class="card mb-3"><div class="card-body d-flex flex-wrap gap-3 align-items-center">
+<div class="card mb-3"><div class="card-body team-row d-flex flex-wrap gap-3 align-items-center">
   <div class="team-thumb team-thumb-sm">{% if ev.cover_path %}<img src="{{ team_cover_url(ev) }}" alt="">{% else %}<i class="bi bi-calendar-event"></i>{% endif %}</div>
   <div class="flex-grow-1">
     <div class="fw-bold">{{ ev.title }} {% set st = TEAM_EVENT_STATUS.get(ev.status, (ev.status, 'secondary')) %}<span class="badge text-bg-{{ st[1] }}">{{ st[0] }}</span>{% if team_round(ev) > 1 %} <span class="badge text-bg-info">{{ team_round_name(team_round(ev)) }}</span>{% endif %}</div>
@@ -23,7 +23,7 @@
 </div>
 
 <div class="card mb-3"><div class="card-header">สรุปผู้สมัครแต่ละตำแหน่ง</div>
-  <div class="table-responsive"><table class="table table-sm mb-0">
+  <div class="table-responsive"><table class="table table-stack table-sm mb-0">
     <thead><tr><th>กอง</th><th>ตำแหน่ง</th><th>เงื่อนไข</th><th class="text-end">สมัครแล้ว/รับ</th></tr></thead>
     <tbody>
     {% for p in positions %}
@@ -53,7 +53,7 @@
 
 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
   <div><div class="fw-semibold">ผู้สมัครตามตัวกรอง ({{ rows|length }} คน)</div><div class="small text-secondary">ผู้สมัครจะรู้ผลเมื่อกดประกาศรายชื่อ</div></div>
-  <div class="d-flex flex-wrap gap-2">
+  <div class="page-actions d-flex flex-wrap gap-2">
     <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#addModal" {% if not positions %}disabled{% endif %}><i class="bi bi-person-plus"></i> เพิ่มคนนอก</button>
     <button type="button" class="btn btn-sm btn-outline-secondary" data-copy-url="{{ url_for('team.applicants_text', eid=ev.id, **query) }}"><i class="bi bi-list-ol"></i> คัดลอกรายชื่อ</button>
     <a class="btn btn-sm btn-outline-secondary" target="_blank" rel="noopener" href="{{ url_for('team.applicants_print', eid=ev.id, **query) }}"><i class="bi bi-printer"></i> พิมพ์สรุป</a>
@@ -61,7 +61,7 @@
   </div>
 </div>
 
-<div class="card"><div class="table-responsive"><table class="table table-sm mb-0">
+<div class="card"><div class="table-responsive"><table class="table table-stack table-sm mb-0">
   <thead><tr><th>ผู้สมัคร</th><th>รหัสนักศึกษา</th><th>ชั้นปี</th><th>กองต้นสังกัด</th><th>ตำแหน่งที่สมัคร</th><th>สถานะ</th><th>วันที่สมัคร</th><th>จัดการ</th></tr></thead>
   <tbody>
   {% for a in rows %}{% set st = TEAM_APP_STATUS.get(a.status, (a.status, 'secondary')) %}
@@ -69,7 +69,7 @@
     <td><span class="fw-semibold">{{ a.full_name }}</span>
       {% if a.member_type %}<span class="badge text-bg-light">{{ TEAM_MEMBERS[a.member_type] }}</span>{% endif %}
       {% if a.added_by %}<span class="badge text-bg-info" title="แอดมินเพิ่มเอง">คนนอก</span>{% endif %}
-      {% if a.no_hours %}<span class="badge text-bg-warning" title="สมาชิกชมรมจิตอาสา ยินยอมแล้ว">ไม่ได้ชั่วโมง</span>{% endif %}</td>
+      {% if a.no_hours %}<form method="post" action="{{ url_for('team.application_status', aid=a.id) }}" class="d-inline">{{ m.csrf() }}<span class="badge text-bg-warning tag-x" title="ยินยอมไม่รับชั่วโมงกิจกรรมแล้ว">ชมรมจิตอาสา<button name="action" value="untag" title="ลบแท็ก" aria-label="ลบแท็กชมรมจิตอาสาของ {{ a.full_name }}" data-confirm="ลบแท็กชมรมจิตอาสาของ {{ a.full_name }}? ใช้เมื่อผู้สมัครกดผิด ลบแล้วจะได้รับชั่วโมงกิจกรรมตามปกติ"><i class="bi bi-x"></i></button></span></form>{% endif %}</td>
     <td>{{ a.student_code or '-' }}</td><td>{{ a.year_level or '-' }}</td><td class="small">{{ a.home_division }}</td>
     <td>{{ a.position_name }}<div class="small text-secondary">{{ a.division_name }}</div></td>
     <td><span class="badge text-bg-{{ st[1] }}">{{ st[0] }}</span>{% if a.status == 'APPROVED' %}<div class="small text-secondary">{{ 'ประกาศแล้ว' if a.announced_round else 'ยังไม่ประกาศ' }}</div>{% endif %}</td>

@@ -35,7 +35,7 @@ GENDER_LABELS = {"M": "ชาย", "F": "หญิง"}
 @bp.app_context_processor
 def _labels():
     return {"TEAM_EVENT_STATUS": EVENT_STATUS, "TEAM_APP_STATUS": APP_STATUS, "TEAM_TYPES": TYPE_LABELS,
-            "TEAM_MEMBERS": MEMBER_LABELS, "TEAM_GENDERS": GENDER_LABELS, "team_cover_url": cover_url,
+            "TEAM_MEMBERS": MEMBER_LABELS, "TEAM_GENDERS": GENDER_LABELS, "team_cover_url": cover_url, "team_group_qr_url": group_qr_url,
             "team_shown": shown_status, "team_round_name": round_name, "team_round": round_no, "team_division": division_of}
 
 
@@ -186,6 +186,18 @@ def can_decline(ev, a):
     return bool(a.get("status") == "APPROVED" and a.get("announced_round") and until and now_iso() <= until)
 
 
+def can_join(ev, a):
+    """เห็นลิงก์/คิวอาร์โค้ดกลุ่มได้: มีรายชื่อที่ประกาศแล้ว ไม่สละสิทธิ์ และหมดเวลาสละสิทธิ์ของรอบนั้นแล้ว"""
+    until = deadline_of(ev, a)
+    return bool((ev.get("group_link") or ev.get("group_qr_path")) and a.get("status") == "APPROVED"
+                and a.get("announced_round") and until and until < now_iso())
+
+
+def group_qr_url(ev):
+    v = hashlib.md5((ev.get("group_qr_path") or "").encode()).hexdigest()[:8]
+    return url_for("team.group_qr", eid=ev["id"], v=v)
+
+
 def positions_of(eid, apps=None, div_names=None):
     """ตำแหน่งของกิจกรรม พร้อมยอดผู้สมัคร เรียงตามกองแล้วตามลำดับที่สร้าง"""
     apps = repo().where("team_applications", event_id=eid) if apps is None else apps
@@ -231,9 +243,9 @@ def sync_staff(ev, a, pos=None):
         repo().delete("activity_staff", sid)
 
 
-# ---------- ตั้งเวลาเปิดรับสมัครอัตโนมัติ ----------
+# ---------- ตั้งเวลาเปิดและปิดรับสมัครอัตโนมัติ ----------
 def open_due():
-    """เปิดรับสมัครกิจกรรมที่ถึงเวลาที่ตั้งไว้ ตรวจทุกครั้งที่มีคนเปิดหน้าที่แสดงกิจกรรม จึงตรงเวลาโดยไม่ต้องพึ่งงานรายวัน"""
+    """เปิดและปิดรับสมัครตามเวลาที่ตั้งไว้ ตรวจทุกครั้งที่มีคนเปิดหน้าที่แสดงกิจกรรมหรือกดสมัคร จึงตรงเวลาโดยไม่ต้องพึ่งงานรายวัน"""
     if request.environ.get("sta.team_due_checked"):  # ตรวจครั้งเดียวต่อการเปิดหน้า 1 ครั้ง
         return 0
     request.environ["sta.team_due_checked"], n = True, 0
@@ -246,13 +258,26 @@ def open_due():
         repo().update("team_events", ev["id"], {"status": "OPEN", "open_at": None})
         audit("team.event_status", "team_event", ev["id"], new="OPEN", note=f"เปิดอัตโนมัติตามเวลา {thai_date(ev['open_at'])}", system=True)
         n += 1
+    for ev in repo().where("team_events", status="OPEN"):
+        if not ev.get("close_at") or ev["close_at"] > now_iso():
+            continue
+        latest = repo().fresh("team_events", ev["id"]) or {}
+        if latest.get("status") != "OPEN" or latest.get("close_at") != ev["close_at"]:
+            continue
+        repo().update("team_events", ev["id"], {"status": "CLOSED", "close_at": None, "ready_round": None})
+        audit("team.event_status", "team_event", ev["id"], new="CLOSED", note=f"ปิดอัตโนมัติตามเวลา {thai_date(ev['close_at'])}", system=True)
+        tell_ready(ev["id"], system=True)
+        n += 1
     return n
 
 
 @bp.before_request
 def _open_due():
-    if request.endpoint != "team.cover":
-        open_due()
+    if request.endpoint in ("team.cover", "team.group_qr"):
+        return
+    open_due()
+    if request.method == "GET":
+        tell_groups()
 
 
 def _open_time(ev, value):
@@ -266,6 +291,26 @@ def _open_time(ev, value):
     if last and parse_dt(at).date().isoformat() > last:
         return None, "เวลาเปิดรับสมัครต้องไม่เกินวันจัดกิจกรรม"
     return at, None
+
+
+def _close_time(ev, value, open_at=None):
+    """(เวลา ISO, ข้อผิดพลาด) ของเวลาปิดรับสมัครที่กรอก ต้องอยู่หลังเวลาเปิดที่ตั้งไว้"""
+    at = form_dt(value)
+    if not at:
+        return None, "กรุณาเลือกวันเวลาที่จะปิดรับสมัคร"
+    if at <= now_iso():
+        return None, "เวลาปิดรับสมัครต้องเป็นเวลาที่ยังมาไม่ถึง"
+    if open_at and at <= open_at:
+        return None, "เวลาปิดรับสมัครต้องอยู่หลังเวลาเปิดรับสมัคร"
+    last = ev.get("end_date") or ev.get("start_date")
+    if last and parse_dt(at).date().isoformat() > last:
+        return None, "เวลาปิดรับสมัครต้องไม่เกินวันจัดกิจกรรม"
+    return at, None
+
+
+def _still_ahead(ev):
+    """เวลาปิดที่ตั้งไว้ ถ้ายังมาไม่ถึง (เปิดรับใหม่หลังเลยเวลาแล้วต้องไม่ปิดทันที)"""
+    return ev.get("close_at") if ev.get("close_at") and ev["close_at"] > now_iso() else None
 
 
 # ---------- หน้าสาธารณะ: กิจกรรมที่เปิดรับสมัคร ----------
@@ -312,7 +357,6 @@ def detail(eid):
             p["block"] = eligibility(p, u, info, div_names) or quota_block(p, p["tally"], u.get("gender"), info["type"])
         elif p["full"]:
             p["block"] = "ตำแหน่งนี้รับครบจำนวนแล้ว"
-        p["need_gender"] = bool(u) and not u.get("gender") and (p.get("gender") or "ANY") != "ANY"
     groups = {}
     for p in positions:
         groups.setdefault(p["division_name"], []).append(p)
@@ -328,6 +372,34 @@ def cover(eid):
         abort(404)
     return Response(load_bytes(ev["cover_path"], keep=True), mimetype=mimetype_for(ev["cover_path"]),
                     headers={"Cache-Control": "public, max-age=86400"})
+
+
+@bp.route("/position/<pid>/apply")
+@login_required
+def confirm(pid):
+    """หน้าสรุปก่อนยืนยันการสมัคร: ตรวจรายละเอียดของงานและข้อมูลตัวเอง แล้วจึงกดยืนยัน"""
+    pos = repo().get("team_positions", pid) or abort(404)
+    ev = _event(pos["event_id"])
+    u = current_user()
+    volunteer, accept = request.args.get("volunteer"), request.args.get("accept") == "1"
+    apps = repo().where("team_applications", event_id=ev["id"])
+    info = member_info(u)
+    div_names = {d["id"]: d.get("name") for d in repo().all("divisions")}
+    if ev.get("status") != "OPEN":
+        why = "กิจกรรมนี้ปิดรับสมัครแล้ว"
+    elif any(a.get("user_id") == u["id"] and is_open_to(a) for a in apps):
+        why = "คุณได้สมัครเข้าร่วมกิจกรรมนี้ไปแล้ว ไม่สามารถสมัครซ้ำได้"
+    elif volunteer not in ("yes", "no") or (volunteer == "yes" and not accept):
+        why = "กรุณากดสมัครตำแหน่งที่ต้องการ แล้วตอบคำถามเรื่องชมรมจิตอาสาก่อน"
+    else:
+        why = eligibility(pos, u, info, div_names) or quota_block(pos, tally(pos, apps), u.get("gender"), info["type"])
+    if why:
+        flash(why, "warning")
+        return redirect(url_for("team.detail", eid=ev["id"]))
+    return render_template("team/confirm.html", ev=ev, pos=pos, dates=date_range(ev), info=info, full_name=display_name(u),
+                           division=division_of(pos, div_names) + (f" · ฝ่าย{pos['unit_name']}" if pos.get("unit_name") else ""),
+                           home_division=div_names.get(info["division_id"]), volunteer=volunteer == "yes",
+                           need_gender=not u.get("gender") and (pos.get("gender") or "ANY") != "ANY")
 
 
 @bp.route("/position/<pid>/apply", methods=["POST"])
@@ -397,8 +469,10 @@ def apply(pid):
 @login_required
 def my():
     u = current_user()
-    apps = sorted(repo().where("team_applications", user_id=u["id"]), key=lambda a: a.get("submitted_at") or "", reverse=True)
-    events = {a["event_id"]: repo().get("team_events", a["event_id"]) or {} for a in apps}
+    # ผล เวลาสละสิทธิ์ และลิงก์กลุ่มต้องเป็นค่าล่าสุดเสมอ จึงไม่ใช้ข้อมูลที่จำไว้
+    apps = sorted(repo().fresh_where("team_applications", user_id=u["id"]), key=lambda a: a.get("submitted_at") or "", reverse=True)
+    passed = {a["event_id"] for a in apps if a.get("status") == "APPROVED" and a.get("announced_round")}
+    events = {e: (repo().fresh if e in passed else repo().get)("team_events", e) or {} for e in {a["event_id"] for a in apps}}
     positions = {a["position_id"]: repo().get("team_positions", a["position_id"]) or {} for a in apps}
     div_names = {d["id"]: d.get("name") for d in repo().all("divisions")}
     for a in apps:
@@ -406,6 +480,7 @@ def my():
         a["activity_id"] = ev.get("activity_id") if activities_on() and a.get("status") == "APPROVED" and not a.get("result_hidden") else None
         a["until"] = deadline_of(ev, a) if a.get("status") == "APPROVED" and a.get("announced_round") else None
         a["can_decline"] = can_decline(ev, a)
+        a["can_join"] = can_join(ev, a)
     return render_template("team/my.html", apps=apps, events=events, positions=positions, div_names=div_names,
                            info=member_info(u))
 
@@ -514,12 +589,21 @@ def finish(eid):
     if not repo().where("team_positions", event_id=eid):
         flash("กรุณาเพิ่มและบันทึกตำแหน่งอย่างน้อย 1 ตำแหน่ง", "danger")
         return redirect(url_for("team.form", eid=eid, step=2, wizard=1))
-    mode, note = request.form.get("open_mode"), ""
-    if mode == "at" and ev.get("status") == "WAITING":
+    mode, note, at, error = request.form.get("open_mode"), "", None, None
+    scheduled = mode == "at" and ev.get("status") == "WAITING"
+    if scheduled:
         at, error = _open_time(ev, request.form.get("open_at"))
-        if error:
-            flash(error, "danger")
-            return redirect(url_for("team.form", eid=eid, step=3, wizard=1))
+    if "close_at" in request.form and not error:  # เว้นว่าง = ปิดเอง
+        close_at = None
+        if request.form["close_at"]:
+            close_at, error = _close_time(ev, request.form["close_at"], at)
+        if not error and close_at != ev.get("close_at"):
+            repo().update("team_events", eid, {"close_at": close_at})
+            audit("team.schedule_close", "team_event", eid, old=ev.get("close_at"), new=close_at)
+    if error:
+        flash(error, "danger")
+        return redirect(url_for("team.form", eid=eid, step=3, wizard=1))
+    if scheduled:
         repo().update("team_events", eid, {"open_at": at})
         audit("team.schedule", "team_event", eid, new=at)
         note = f" จะเปิดรับสมัครเอง {thai_date(at)}"
@@ -547,6 +631,8 @@ def schedule(eid):
         at = None
     else:
         at, error = _open_time(ev, request.form.get("open_at"))
+        if not error and ev.get("close_at") and at >= ev["close_at"]:
+            error = "เวลาเปิดรับสมัครต้องอยู่ก่อนเวลาปิดที่ตั้งไว้"
         if not error and not repo().where("team_positions", event_id=eid):
             error = "กรุณาเพิ่มตำแหน่งอย่างน้อย 1 ตำแหน่งก่อนตั้งเวลา"
         if error:
@@ -555,6 +641,29 @@ def schedule(eid):
     repo().update("team_events", eid, {"open_at": at})
     audit("team.schedule", "team_event", eid, old=ev.get("open_at"), new=at)
     flash(f"{ev.get('title')} จะเปิดรับสมัครเอง {thai_date(at)}" if at else f"ยกเลิกเวลาเปิดอัตโนมัติแล้ว: {ev.get('title')}", "success")
+    return back
+
+
+@bp.route("/manage/<eid>/schedule-close", methods=["POST"])
+def schedule_close(eid):
+    """ตั้ง เปลี่ยน หรือยกเลิกเวลาปิดรับสมัครอัตโนมัติ ของกิจกรรมที่รอเปิดหรือเปิดรับสมัครอยู่"""
+    denied = manager_required()
+    if denied:
+        return denied
+    ev = _event(eid)
+    back = redirect(request.referrer or url_for("team.manage"))
+    if ev.get("status") not in ("WAITING", "OPEN"):
+        flash("กิจกรรมนี้ปิดรับสมัครแล้ว", "danger")
+        return back
+    at = None
+    if request.form.get("action") != "clear":
+        at, error = _close_time(ev, request.form.get("close_at"), ev.get("open_at"))
+        if error:
+            flash(error, "danger")
+            return back
+    repo().update("team_events", eid, {"close_at": at})
+    audit("team.schedule_close", "team_event", eid, old=ev.get("close_at"), new=at)
+    flash(f"{ev.get('title')} จะปิดรับสมัครเอง {thai_date(at)}" if at else f"ยกเลิกเวลาปิดอัตโนมัติแล้ว: {ev.get('title')}", "success")
     return back
 
 
@@ -578,7 +687,8 @@ def event_status(eid):
                 audit("team.extra_round", "team_event", eid, new={"round": n})
                 flash(f"เปิด{round_name(n)}แล้ว: {ev.get('title')} รับเฉพาะตำแหน่งที่ยังว่าง", "success")
         else:
-            repo().update("team_events", eid, {"status": action, "ready_round": None, "open_at": None})
+            repo().update("team_events", eid, {"status": action, "ready_round": None, "open_at": None,
+                                                "close_at": _still_ahead(ev) if action == "OPEN" else None})
             audit("team.event_status", "team_event", eid, new=action)
             flash(f"{EVENT_STATUS[action][0]}: {ev.get('title')}", "success")
             tell_ready(eid)
@@ -594,8 +704,8 @@ def event_status(eid):
             repo().delete("team_applications", a["id"])
         for p in repo().where("team_positions", event_id=eid):
             repo().delete("team_positions", p["id"])
-        if ev.get("cover_path"):
-            delete_file(ev["cover_path"])
+        for path in filter(None, (ev.get("cover_path"), ev.get("group_qr_path"))):
+            delete_file(path)
         repo().delete("team_events", eid)
         audit("team.event_delete", "team_event", eid, old={"title": ev.get("title")})
         flash("ลบกิจกรรมแล้ว", "info")
@@ -784,6 +894,16 @@ def application_status(aid):
         repo().delete("team_applications", aid)
         audit("team.applicant_delete", "team_application", aid, old={"full_name": a.get("full_name")})
         flash("ลบประวัติการสมัครแล้ว", "info")
+    elif action == "untag":
+        # ผู้สมัครตอบเรื่องชมรมจิตอาสาผิด: ลบแท็กแล้วได้ชั่วโมงกิจกรรมตามปกติ
+        repo().update("team_applications", aid, {"volunteer_club": False, "no_hours": False})
+        if repo().get("activity_staff", f"team_{aid}"):
+            repo().update("activity_staff", f"team_{aid}", {"no_hours": False})
+            if a.get("user_id") and repo().where("attendance", activity_id=ev.get("activity_id"), user_id=a["user_id"]):
+                from .activities import recompute_hours
+                recompute_hours(a["user_id"], ev["activity_id"])
+        audit("team.untag_volunteer", "team_application", aid, old={"no_hours": a.get("no_hours")}, new={"no_hours": False})
+        flash(f"ลบแท็กชมรมจิตอาสาของ {a.get('full_name')} แล้ว", "success")
     elif action == "DECLINED":
         # ผู้สมัครที่มีบัญชีต้องกดสละสิทธิ์เอง ผู้จัดบันทึกแทนได้เฉพาะคนนอกที่ไม่มีบัญชี และภายในเวลาเดียวกัน
         if a.get("user_id") or not can_decline(ev, a):
@@ -852,11 +972,11 @@ def ds_team_applicants(args):
     rows, _, _ = _applicant_rows(ev["id"], args)
     out = [[a.get("full_name"), a.get("student_code"), a.get("year_level"), a["division_name"], a["position_name"],
             a["home_division"], MEMBER_LABELS.get(a.get("member_type"), ""), GENDER_LABELS.get(a.get("gender"), ""),
-            APP_STATUS.get(a.get("status"), (a.get("status"),))[0], "ไม่ได้ (ชมรมจิตอาสา)" if a.get("no_hours") else "ได้",
+            APP_STATUS.get(a.get("status"), (a.get("status"),))[0], "ชมรมจิตอาสา" if a.get("no_hours") else "",
             thai_date(a.get("submitted_at"))]
            for a in _grouped(rows)]
     return "team-applicants", ["ชื่อ-นามสกุล", "รหัสนักศึกษา", "ชั้นปี", "กอง", "ตำแหน่ง", "กองต้นสังกัด", "ประเภท", "เพศ",
-                               "สถานะ", "ชั่วโมงกิจกรรม", "วันที่สมัคร"], out
+                               "สถานะ", "แท็ก", "วันที่สมัคร"], out
 
 
-from .team_announce import announced_groups, tell_ready  # noqa: E402 (อยู่ท้ายไฟล์เพราะโมดูลนั้นใช้ตัวช่วยจากไฟล์นี้)
+from .team_announce import announced_groups, tell_groups, tell_ready  # noqa: E402 (อยู่ท้ายไฟล์เพราะโมดูลนั้นใช้ตัวช่วยจากไฟล์นี้)

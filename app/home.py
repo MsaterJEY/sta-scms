@@ -90,7 +90,7 @@ def overview(user, holdings):
     uid = user["id"]
     loans = [r for r in repo().where("equipment_requests", requester_id=uid) if r.get("status") not in ("CLOSED", "REJECTED", "CANCELLED")]
     tickets = repo().where("tickets", submitter_id=uid)
-    team_apps = repo().where("team_applications", user_id=uid)
+    team_apps = repo().fresh_where("team_applications", user_id=uid)  # ผลประกาศต้องขึ้นทันที ไม่รอ 5 นาที
     events = {eid: repo().get("team_events", eid) for eid in {a.get("event_id") for a in team_apps} if eid}
     mine = _mine(user, loans, tickets, team_apps, events)
     return {"today": today_text(), "roles": role_labels(user, holdings), "suggested": suggested(team_apps),

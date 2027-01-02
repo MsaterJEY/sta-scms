@@ -26,7 +26,7 @@
     <div class="col-md-3 d-flex align-items-end gap-2"><button class="btn btn-sta flex-fill">บันทึก</button><a class="btn btn-outline-secondary" href="{{ url_for('admin.holders', year=year) }}">ยกเลิก</a></div>
   </form></div></div>
 {% endif %}
-<div class="card"><div class="table-responsive"><table class="table table-sm mb-0">
+<div class="card"><div class="table-responsive"><table class="table table-stack table-sm mb-0">
   <thead><tr><th>ตำแหน่ง</th><th>ระดับ</th><th>รหัสนักศึกษา</th><th>ชื่อ</th><th>เริ่ม</th><th>สถานะ</th><th></th></tr></thead><tbody>
   {% for h in holders %}{% set p = positions.get(h.position_id, {}) %}{% set u = users.get(h.user_id, {}) %}
   <tr><td>{{ p.name }}{% if p.locked_required %} <i class="bi bi-lock-fill text-secondary" title="locked"></i>{% endif %}</td><td class="small">{{ p.level }}</td>

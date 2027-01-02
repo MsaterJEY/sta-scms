@@ -18,6 +18,7 @@
       </div>
     </div>
     <div class="small text-secondary"><i class="bi bi-calendar3 me-1"></i>{{ dates }}{% if ev.location %}<i class="bi bi-geo-alt ms-3 me-1"></i>{{ ev.location }}{% endif %}</div>
+    {% if ev.status == 'OPEN' and ev.close_at %}<div class="open-at"><i class="bi bi-alarm"></i>ปิดรับสมัคร {{ ev.close_at|thaidate }}</div>{% endif %}
     {% if ev.description %}<div class="pre-wrap mt-2">{{ ev.description }}</div>{% endif %}
     {% if ev.note %}<div class="alert alert-warning py-2 small mt-2 mb-0"><i class="bi bi-info-circle me-1"></i>หมายเหตุ: {{ ev.note }}</div>{% endif %}
   </div>
@@ -50,7 +51,7 @@
   <ul class="list-group list-group-flush no-scroll">
     {% for p in items %}
     <li class="list-group-item {% if p.block %}bg-light{% endif %}">
-      <div class="d-flex flex-wrap justify-content-between gap-3">
+      <div class="pos-item d-flex flex-wrap justify-content-between gap-3">
         <div class="flex-grow-1" style="min-width:240px">
           <div class="fw-semibold text-sta"><i class="bi bi-person-gear me-1"></i>{{ p.name }}</div>
           {% if p.description %}<div class="small text-secondary pre-wrap mt-1">{{ p.description }}</div>{% endif %}
@@ -66,12 +67,12 @@
           {% else %}<div class="progress mt-2" style="height:8px" role="progressbar" aria-label="จำนวนผู้สมัคร" aria-valuenow="{{ p.pct }}" aria-valuemin="0" aria-valuemax="100">
             <div class="progress-bar {{ 'bg-danger' if p.pct >= 100 else 'bg-warning' if p.pct >= 70 else 'bg-success' }}" style="width: {{ p.pct }}%"></div></div>{% endif %}
         </div>
-        <div class="text-end">
+        <div class="pos-item-side text-end">
           {% if p.full %}<span class="badge text-bg-danger"><i class="bi bi-slash-circle"></i> รับครบ</span>
-          {% else %}<div class="fw-bold text-sta fs-5">{{ p.tally.count }}<span class="small text-secondary fw-normal">/{{ p.quota }}</span></div>{% endif %}
+          {% else %}<div class="fw-bold text-sta fs-5"><span class="d-sm-none small text-secondary fw-normal">สมัครแล้ว </span>{{ p.tally.count }}<span class="small text-secondary fw-normal">/{{ p.quota }}</span></div>{% endif %}
           {% if can_apply and not p.block %}
-          <button type="button" class="btn btn-sm btn-sta mt-2" data-apply="{{ url_for('team.apply', pid=p.id) }}" data-name="{{ p.name }}"
-                  data-division="{{ division }}" {% if p.need_gender %}data-gender="1"{% endif %}>สมัครตำแหน่งนี้ <i class="bi bi-arrow-right"></i></button>
+          <button type="button" class="btn btn-sm btn-sta mt-2" data-apply="{{ url_for('team.confirm', pid=p.id) }}" data-name="{{ p.name }}"
+                  data-division="{{ division }}">สมัครตำแหน่งนี้ <i class="bi bi-arrow-right"></i></button>
           {% endif %}
         </div>
       </div>
@@ -82,57 +83,47 @@
 {% else %}{{ m.empty('ยังไม่มีตำแหน่งที่เปิดรับ') }}{% endfor %}
 
 {% if can_apply %}
-<dialog class="app-dialog" id="applyDialog" aria-labelledby="applyTitle">
-  <form method="post">{{ m.csrf() }}
-    <div class="dlg-ico"><i class="bi bi-person-check"></i></div>
-    <h1 class="dlg-title" id="applyTitle">สมัครตำแหน่ง <span data-apply-name></span></h1>
-    <p class="dlg-text" data-apply-division></p>
-    <div class="dlg-field" data-apply-gender hidden>
-      <label class="form-label" for="applyGender">เพศ (ตำแหน่งนี้กำหนดเงื่อนไขเรื่องเพศ)</label>
-      <select class="form-select" id="applyGender" name="gender" disabled required>
-        <option value="">ระบุเพศ</option>{% for k, l in TEAM_GENDERS.items() %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select>
-    </div>
-    <fieldset class="dlg-field">
-      <legend class="form-label fs-6">คุณเป็นแกนนำ คณะกรรมการ หรืออนุกรรมการของชมรมจิตอาสาด้วยหรือไม่?</legend>
-      <div class="choice-row">
-        <label class="choice"><input type="radio" name="volunteer" value="no" required><span>ไม่</span></label>
-        <label class="choice"><input type="radio" name="volunteer" value="yes" required><span>ใช่</span></label>
-      </div>
-    </fieldset>
-    <div class="dlg-warn" data-apply-warn role="status" hidden>
-      <p class="mb-2"><i class="bi bi-exclamation-triangle-fill me-1"></i>หากคุณยินยอมที่จะสมัครทีมงานในกิจกรรมนี้ <b>คุณจะไม่ได้รับชั่วโมงกิจกรรม</b> เนื่องจากรายชื่อคุณอยู่กับชมรมจิตอาสา</p>
-      <div class="form-check mb-0"><input class="form-check-input" type="checkbox" name="accept_no_hours" value="1" id="applyAccept" disabled required>
-        <label class="form-check-label" for="applyAccept">รับทราบและยินยอม</label></div>
-    </div>
-    <div class="dlg-actions">
-      <button type="button" class="btn btn-light btn-pill" data-dialog-close>ยกเลิก</button>
-      <button class="btn btn-sta btn-pill">ยืนยันสมัคร</button>
-    </div>
-  </form>
+<dialog class="app-dialog app-dialog-sm" id="applyDialog" aria-labelledby="applyTitle">
+  <div class="dlg-ico"><i class="bi bi-person-check"></i></div>
+  <h1 class="dlg-title" id="applyTitle">สมัครตำแหน่ง <span data-apply-name></span></h1>
+  <p class="dlg-text" data-apply-division></p>
+  <p class="dlg-ask">คุณเป็นแกนนำ คณะกรรมการ หรืออนุกรรมการของชมรมจิตอาสาด้วยหรือไม่?</p>
+  <div class="dlg-actions">
+    <a class="btn btn-outline-success btn-pill" href="#" data-apply-no>ไม่</a>
+    <button type="button" class="btn btn-outline-success btn-pill" data-apply-yes>ใช่</button>
+  </div>
+  <button type="button" class="btn btn-link btn-sm text-secondary mt-2" data-dialog-close>ยกเลิก</button>
+</dialog>
+<dialog class="app-dialog app-dialog-sm is-info" id="consentDialog" aria-labelledby="consentTitle">
+  <div class="dlg-ico"><i class="bi bi-exclamation-triangle"></i></div>
+  <h1 class="dlg-title" id="consentTitle">คุณจะไม่ได้รับชั่วโมงกิจกรรม</h1>
+  <p class="dlg-text">เนื่องจากรายชื่อคุณอยู่กับชมรมจิตอาสา หากยินยอมสมัครทีมงานในกิจกรรมนี้ คุณจะไม่ได้รับชั่วโมงกิจกรรม</p>
+  <div class="dlg-actions">
+    <button type="button" class="btn btn-light btn-pill" data-dialog-close>ไม่ยินยอม</button>
+    <a class="btn btn-sta btn-pill" href="#" data-apply-accept>รับทราบและยินยอม</a>
+  </div>
 </dialog>
 {% endif %}
 {% endblock %}
 {% block scripts %}{% if can_apply %}<script>
 (function () {
-  var dlg = document.getElementById('applyDialog'), form = dlg.querySelector('form');
-  var q = function (s) { return dlg.querySelector(s); };
-  function sync() {
-    var yes = (form.querySelector('[name=volunteer]:checked') || {}).value === 'yes';
-    q('[data-apply-warn]').hidden = !yes;
-    q('#applyAccept').disabled = !yes;
-  }
+  // ถามเรื่องชมรมจิตอาสา: ไม่ = ไปหน้าสรุปทันที, ใช่ = ยินยอมในหน้าต่างแยกก่อน แล้วจึงไปหน้าสรุป
+  var ask = document.getElementById('applyDialog'), consent = document.getElementById('consentDialog');
   document.addEventListener('click', function (e) {
     var b = e.target.closest('[data-apply]');
-    if (!b) return;
-    form.reset();
-    form.action = b.dataset.apply;
-    q('[data-apply-name]').textContent = '"' + b.dataset.name + '"';
-    q('[data-apply-division]').textContent = b.dataset.division;
-    q('[data-apply-gender]').hidden = !b.dataset.gender;
-    q('#applyGender').disabled = !b.dataset.gender;
-    sync();
-    dlg.showModal();
+    if (b) {
+      ask.querySelector('[data-apply-name]').textContent = '"' + b.dataset.name + '"';
+      ask.querySelector('[data-apply-division]').textContent = b.dataset.division;
+      ask.querySelector('[data-apply-no]').href = b.dataset.apply + '?volunteer=no';
+      consent.querySelector('[data-apply-accept]').href = b.dataset.apply + '?volunteer=yes&accept=1';
+      ask.showModal();
+    } else if (e.target.closest('[data-apply-yes]')) {
+      ask.close();
+      consent.showModal();
+    } else if (e.target.closest('[data-apply-no], [data-apply-accept]')) {
+      ask.close();
+      consent.close();
+    }
   });
-  form.addEventListener('change', sync);
 })();
 </script>{% endif %}{% endblock %}

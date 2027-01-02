@@ -191,6 +191,18 @@ button.evx-icon-danger:hover { background: #fdecea; color: #c0392b; }
 .evx-when-at { padding: 0 .9rem .4rem 2.5rem; max-width: 22rem; }
 .evx-when:not(:has([value=at]:checked)) .evx-when-at { display: none; }
 .open-at { display: inline-flex; align-items: center; gap: .35rem; font-size: .87rem; font-weight: 600; color: #8A6400; background: #FCF0C9; border-radius: 50rem; padding: .1rem .7rem; margin-top: .25rem; }
+/* แท็กที่ลบได้ หน้ายืนยันการสมัคร และกลุ่มของทีมงาน */
+.tag-x { display: inline-flex; align-items: center; gap: .15rem; padding-block: 0; padding-inline-end: 0; }
+.tag-x button { display: grid; place-items: center; width: 1.5rem; height: 1.5rem; border: 0; border-radius: .35rem; background: none; color: inherit; font-size: 1rem; }
+.tag-x button:hover { background: rgba(0, 0, 0, .14); }
+.confirm-box { max-width: 44rem; }
+.confirm-list { display: grid; gap: .6rem; margin: 0; }
+.confirm-list > div { display: grid; grid-template-columns: 8.5rem 1fr; gap: .75rem; }
+.confirm-list dt { font-weight: 400; color: #5c6b63; }
+.confirm-list dd { margin: 0; font-weight: 500; overflow-wrap: anywhere; }
+.dlg-ask { margin: 1.1rem 0 0; font-weight: 600; text-wrap: balance; }
+.team-group { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; }
+.team-group-qr img { display: block; width: 8.5rem; height: 8.5rem; object-fit: contain; border: 1px solid var(--sta-border); border-radius: .6rem; background: #fff; }
 .open-at.is-stuck { color: #B3261E; background: #FBE3E1; }
 .evx-open-now { display: flex; align-items: center; gap: .6rem; background: #f4f8f5; border: 1px solid #dde3ed; border-radius: .6rem; padding: .75rem .9rem; margin-top: 1rem; }
 .evx-open-title { display: block; font-weight: 600; }
@@ -634,10 +646,8 @@ dialog::backdrop { background: rgba(6, 45, 32, .5); backdrop-filter: blur(3px); 
 .is-danger .dlg-ico { background: #FCE9E7; color: #A6332A; }
 .is-info .dlg-ico { background: #FFF5D5; color: #886C17; }
 .dlg-title { font-size: 1.2rem; font-weight: 700; margin: 0; overflow-wrap: anywhere; text-wrap: balance; }
-#applyDialog .dlg-title, #applyDialog .dlg-text { text-align: center; }
 .dlg-text { color: #5c6b63; margin: .4rem 0 0; overflow-wrap: anywhere; }
 .dlg-field { margin-top: 1rem; }
-.dlg-warn { margin-top: 1rem; padding: .9rem 1rem; border-radius: .85rem; background: #FFF5D5; color: #6b5410; }
 .dlg-actions { display: flex; gap: .6rem; margin-top: 1.5rem; }
 .dlg-actions .btn { flex: 1; min-height: 2.75rem; }
 .choice-row { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; }
@@ -856,7 +866,6 @@ main[aria-busy="true"] .card, main[aria-busy="true"] .accordion { opacity: .55; 
 .name-list li { padding: .25rem 0; }
 .name-list li.is-me { font-weight: 600; color: var(--sta-primary-dark); }
 .name-list .badge { white-space: normal; text-align: start; }
-@media (min-width: 992px) { .announce-side { position: sticky; top: 6.5rem; } }
 
 /* ---------- หน้าภาพรวมของฉัน ---------- */
 .t-green { --t: #14764E; --t-bg: #E3F3E8; } .t-gold { --t: #8A6400; --t-bg: #FCF0C9; } .t-blue { --t: #1E5E9C; --t-bg: #E2EEFA; }
@@ -1018,3 +1027,40 @@ main[aria-busy="true"] .card, main[aria-busy="true"] .accordion { opacity: .55; 
 .logo-tab { display: inline-flex; align-items: center; gap: .5rem; max-width: 15rem; padding: .45rem .8rem; border-radius: .6rem .6rem 0 0; background: #E9EEEB; font-size: .8rem; }
 .logo-tab img { width: 16px; height: 16px; object-fit: contain; flex: none; }
 .logo-tab span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---------- มือถือ: จัดทุกหน้าให้ขอบตรงกันและปุ่มกว้างเท่ากัน ---------- */
+.row > [class*="col"] > .card.stat { height: 100%; }
+.export-group .btn { white-space: nowrap; }
+@media screen and (max-width: 575.98px) {
+  .page-head > div { width: 100%; }
+  .page-actions > * { flex: 1 1 auto; }
+  .page-actions > .export-group, .page-actions > :has(.export-group) { flex-basis: 100%; }
+  .page-actions > form.d-flex { flex-basis: 100%; }
+  .hero-btns .btn { flex: 1 1 100%; }
+  .pos-item { gap: .75rem !important; }
+  .pos-item-side { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
+  .pos-item-side .btn { margin-top: 0 !important; }
+  .team-row { display: grid !important; grid-template-columns: 4.5rem minmax(0, 1fr); align-items: start !important; }
+  .team-row > .flex-grow-1 { min-width: 0 !important; }
+  .team-row .team-thumb-sm { width: 4.5rem; height: 4.5rem; }
+  .team-row-actions { grid-column: 1 / -1; display: grid !important; grid-template-columns: 1fr 1fr; gap: .5rem !important; }
+  .team-row-actions > form { display: contents !important; }
+  .team-row-actions .btn { width: 100%; }
+  .evx-panel-head-action .evx-grow { flex: 1 1 calc(100% - 3.8rem); min-width: 0; }
+  .evx-panel-head-action > .btn { width: 100%; }
+  .evx-row-head { flex-wrap: wrap; }
+  .evx-row-head > .evx-grow { flex: 1 1 calc(100% - 2.75rem); min-width: 0; }
+  .evx-row-actions { width: 100%; justify-content: flex-end; border-top: 1px solid #eef1f6; padding-top: .35rem; }
+}
+@media screen and (max-width: 767.98px) {
+  .table-responsive:has(> .table-stack), .card > .table-responsive:last-child:has(> .table-stack) { max-height: none; overflow: visible; }
+  .table-stack, .table-stack > tbody, .table-stack > tbody > tr, .table-stack > tbody > tr > td { display: block; width: auto !important; }
+  .table-stack > thead { display: none; }
+  .table-stack > tbody > tr { padding: .75rem 0; border-bottom: 1px solid var(--sta-border); }
+  .table-stack > tbody > tr:last-child { border-bottom: 0; }
+  .table-stack > tbody > tr > td { position: relative; padding: .22rem 1rem; border: 0; text-align: start !important; white-space: normal !important; overflow-wrap: anywhere; }
+  .table-stack > tbody > tr > td:first-child { font-weight: 600; }
+  .table-stack > tbody > tr > td[data-label] { padding-left: 8.25rem; min-height: 1.9rem; }
+  .table-stack > tbody > tr > td[data-label]::before { content: attr(data-label); position: absolute; left: 1rem; width: 6.75rem; font-size: .82rem; line-height: 1.7; color: #5c6b63; font-weight: 400; }
+  .table-stack > tbody > tr > td:empty:not([data-label]) { display: none; }
+}

@@ -69,7 +69,7 @@
     <span>ผู้สมัครและคะแนนสัมภาษณ์ ({{ rows|length }})</span>
     {% if can_score %}<button class="btn btn-sm btn-sta"><i class="bi bi-save"></i> บันทึกคะแนน{{ 'และผล' if can_manage }}</button>{% endif %}
   </div>
-  <div class="table-responsive"><table class="table table-sm mb-0 align-middle">
+  <div class="table-responsive"><table class="table table-stack table-sm mb-0 align-middle">
     <thead><tr><th>ที่</th><th>ผู้สมัคร</th><th>ฝ่ายที่สมัคร</th><th>ติดต่อ</th><th style="width:7rem">คะแนน (เต็ม {{ max_score }})</th><th style="min-width:9rem">หมายเหตุ</th><th style="width:9.5rem">ผล</th>{% if can_edit %}<th></th>{% endif %}</tr></thead><tbody>
     {% for a in rows %}{% set res = JOIN_RESULTS.get(a.result, JOIN_RESULTS.PENDING) %}
     <tr><td class="text-secondary">{{ loop.index }}</td>

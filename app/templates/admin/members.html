@@ -14,7 +14,7 @@
     <thead><tr><th>กอง</th><th class="text-end">กรรมการ</th><th class="text-end">อนุกรรมการ</th><th class="text-end">รวม</th><th class="d-print-none"></th></tr></thead><tbody>
     {% for s in summary %}
     <tr><td>{{ s.name }}</td><td class="text-end">{{ s.COMM }}</td><td class="text-end">{{ s.SUBCOMM }}</td><td class="text-end fw-semibold">{{ s.COMM + s.SUBCOMM }}</td>
-      <td class="text-end d-print-none">{% if s.id %}<a class="btn btn-sm btn-outline-secondary" href="{{ url_for('members.index', year=year, division=s.id) }}">ดูรายชื่อ</a>{% endif %}</td></tr>
+      <td class="text-end d-print-none">{% if s.id %}<a class="btn btn-sm btn-outline-secondary text-nowrap" href="{{ url_for('members.index', year=year, division=s.id) }}">ดูรายชื่อ</a>{% endif %}</td></tr>
     {% endfor %}
     <tr class="fw-semibold"><td>รวมทั้งหมด</td><td class="text-end">{{ total.COMM }}</td><td class="text-end">{{ total.SUBCOMM }}</td><td class="text-end">{{ total.COMM + total.SUBCOMM }}</td><td class="d-print-none"></td></tr>
     </tbody></table></div></div>

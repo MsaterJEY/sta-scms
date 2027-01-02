@@ -17,6 +17,16 @@
 </div>
 {% endfor %}
 
+{% for a in apps if a.can_join %}{% set ev = events.get(a.event_id, {}) %}
+<div class="card mb-3 border-start border-4 border-success"><div class="card-body team-group">
+  {% if ev.group_qr_path %}<a href="{{ team_group_qr_url(ev) }}" target="_blank" rel="noopener" class="team-group-qr"><img src="{{ team_group_qr_url(ev) }}" alt="คิวอาร์โค้ดกลุ่มทีมงาน {{ ev.title }}"></a>{% endif %}
+  <div><div class="fw-semibold"><i class="bi bi-people-fill me-1 text-sta"></i>เข้ากลุ่มทีมงาน: {{ ev.title }}</div>
+    <div class="small text-secondary">ตำแหน่ง {{ positions.get(a.position_id, {}).get('name') or '-' }} · กลุ่มนี้สำหรับทีมงานของกิจกรรมนี้เท่านั้น กรุณาอย่าส่งต่อ</div>
+    {% if ev.group_link %}<a class="btn btn-sta mt-2" href="{{ ev.group_link }}" target="_blank" rel="noopener noreferrer"><i class="bi bi-box-arrow-up-right me-1"></i>เข้ากลุ่ม</a>
+    {% else %}<div class="small mt-2">สแกนคิวอาร์โค้ด หรือแตะรูปเพื่อเปิดเต็มจอแล้วบันทึกไปสแกนในแอป</div>{% endif %}</div>
+</div></div>
+{% endfor %}
+
 {% if apps %}
 {% set a = apps[0] %}{% set p = positions.get(a.position_id, {}) %}
 <h2 class="section-title mb-2">สถานะการลงทะเบียนล่าสุด</h2>
@@ -32,7 +42,7 @@
 </div>
 
 <h2 class="section-title mb-2">ประวัติการลงทะเบียน</h2>
-<div class="card"><div class="table-responsive"><table class="table mb-0">
+<div class="card"><div class="table-responsive"><table class="table table-stack mb-0">
   <thead><tr><th>กิจกรรม</th><th>กอง</th><th>ตำแหน่ง</th><th>วันที่สมัคร</th><th>สถานะ</th></tr></thead>
   <tbody>
   {% for a in apps %}{% set p = positions.get(a.position_id, {}) %}{% set ev = events.get(a.event_id, {}) %}
@@ -41,7 +51,7 @@
     <td class="small">{{ team_division(p, div_names) }}</td>
     <td>{{ p.get('name') or '-' }}</td>
     <td class="small text-secondary">{{ a.submitted_at|thaidate }}</td>
-    <td>{{ status_badge(a) }}{% if a.until and not a.can_decline %}<div class="small text-secondary">หมดเวลาสละสิทธิ์แล้ว</div>{% endif %}{% if a.no_hours %} <span class="badge text-bg-warning" title="สมาชิกชมรมจิตอาสา ยินยอมแล้ว">ไม่ได้ชั่วโมง</span>{% endif %}{% if a.activity_id %}<div><a class="small" href="{{ url_for('activities.detail', aid=a.activity_id) }}">เช็กชื่อ/ชั่วโมงกิจกรรม</a></div>{% endif %}</td>
+    <td>{{ status_badge(a) }}{% if a.until and not a.can_decline %}<div class="small text-secondary">หมดเวลาสละสิทธิ์แล้ว</div>{% endif %}{% if a.no_hours %} <span class="badge text-bg-warning" title="สมาชิกชมรมจิตอาสา ยินยอมแล้ว">ชมรมจิตอาสา</span>{% endif %}{% if a.activity_id %}<div><a class="small" href="{{ url_for('activities.detail', aid=a.activity_id) }}">เช็กชื่อ/ชั่วโมงกิจกรรม</a></div>{% endif %}</td>
   </tr>
   {% endfor %}
   </tbody></table></div></div>

@@ -26,7 +26,7 @@
 {% for key, events in groups %}{% if events %}
 <h2 class="h6 mt-4"><span class="badge text-bg-{{ TEAM_EVENT_STATUS[key][1] }}">{{ TEAM_EVENT_STATUS[key][0] }}</span> <span class="text-secondary">{{ events|length }}</span></h2>
 {% for ev in events %}
-<div class="card mb-2"><div class="card-body d-flex flex-wrap gap-3">
+<div class="card mb-2"><div class="card-body team-row d-flex flex-wrap gap-3">
   <div class="team-thumb team-thumb-sm">{% if ev.cover_path %}<img src="{{ team_cover_url(ev) }}" alt="" loading="lazy">{% else %}<i class="bi bi-calendar-event"></i>{% endif %}</div>
   <div class="flex-grow-1" style="min-width:220px">
     <div class="fw-semibold">{% if ev.is_pinned %}<i class="bi bi-pin-angle-fill text-warning" title="ปักหมุด"></i> {% endif %}<a class="text-body text-decoration-none" href="{{ url_for('team.detail', eid=ev.id) }}">{{ ev.title }}</a>{% if team_round(ev) > 1 %} <span class="badge text-bg-info">{{ team_round_name(team_round(ev)) }}</span>{% endif %}</div>
@@ -34,13 +34,15 @@
     <div class="small text-secondary"><i class="bi bi-clock me-1"></i>สร้างเมื่อ {{ ev.created_at|thaidate }}</div>
     {% if ev.open_late %}<div class="open-at is-stuck"><i class="bi bi-exclamation-triangle"></i>ถึงเวลาเปิดแล้ว แต่ยังไม่มีตำแหน่ง</div>
     {% elif ev.status == 'WAITING' and ev.open_at %}<div class="open-at"><i class="bi bi-alarm"></i>เปิดเอง {{ ev.open_at|thaidate }}</div>{% endif %}
+    {% if ev.status != 'CLOSED' and ev.close_at %}<div class="open-at"><i class="bi bi-alarm"></i>ปิดเอง {{ ev.close_at|thaidate }}</div>{% endif %}
     <div class="small fw-semibold text-sta"><i class="bi bi-people me-1"></i>ผู้สมัคร {{ ev.applicant_count }} คน{% if ev.pending_count %} <span class="badge text-bg-warning">รอพิจารณา {{ ev.pending_count }}</span>{% endif %}</div>
   </div>
-  <div class="d-flex flex-wrap gap-1 align-items-start">
+  <div class="team-row-actions d-flex flex-wrap gap-1 align-items-start">
     <a class="btn btn-sm btn-sta" href="{{ url_for('team.applicants', eid=ev.id) }}"><i class="bi bi-people"></i> ผู้สมัคร</a>
     {% if ev.status == 'CLOSED' %}<a class="btn btn-sm {{ 'btn-accent' if ev.to_announce else 'btn-outline-secondary' }}" href="{{ url_for('team.announce', eid=ev.id) }}"><i class="bi bi-megaphone"></i> ประกาศรายชื่อ{% if ev.to_announce %} ({{ ev.to_announce }}){% endif %}</a>{% endif %}
     <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('team.form', eid=ev.id) }}"><i class="bi bi-pencil"></i> แก้ไข</a>
-    {% if ev.status == 'WAITING' %}<button type="button" class="btn btn-sm btn-outline-secondary" data-schedule="{{ url_for('team.schedule', eid=ev.id) }}" data-title="{{ ev.title }}" data-at="{{ ev.open_at|inputdt if ev.open_at else '' }}"><i class="bi bi-alarm"></i> {{ 'เปลี่ยนเวลา' if ev.open_at else 'ตั้งเวลาเปิด' }}</button>{% endif %}
+    {% if ev.status == 'WAITING' %}<button type="button" class="btn btn-sm btn-outline-secondary" data-schedule="{{ url_for('team.schedule', eid=ev.id) }}" data-title="{{ ev.title }}" data-at="{{ ev.open_at|inputdt if ev.open_at else '' }}" data-word="เปิด" data-field="open_at"><i class="bi bi-alarm"></i> {{ 'เปลี่ยนเวลาเปิด' if ev.open_at else 'ตั้งเวลาเปิด' }}</button>{% endif %}
+    {% if ev.status != 'CLOSED' %}<button type="button" class="btn btn-sm btn-outline-secondary" data-schedule="{{ url_for('team.schedule_close', eid=ev.id) }}" data-title="{{ ev.title }}" data-at="{{ ev.close_at|inputdt if ev.close_at else '' }}" data-word="ปิด" data-field="close_at"><i class="bi bi-alarm"></i> {{ 'เปลี่ยนเวลาปิด' if ev.close_at else 'ตั้งเวลาปิด' }}</button>{% endif %}
     <form method="post" action="{{ url_for('team.event_status', eid=ev.id) }}" class="d-flex flex-wrap gap-1">{{ m.csrf() }}
       {% if ev.status == 'OPEN' %}<button name="action" value="CLOSED" class="btn btn-sm btn-outline-warning"><i class="bi bi-pause-circle"></i> ปิดรับสมัคร</button>
       {% else %}<button name="action" value="OPEN" class="btn btn-sm btn-outline-success"><i class="bi bi-play-circle"></i> {{ 'เปิดรับสมัครตอนนี้' if ev.status == 'WAITING' else 'เปิดรอบเก็บตก' if (ev.announced_round or 0) >= team_round(ev) else 'เปิดรับสมัครอีกครั้ง' }}</button>{% endif %}
@@ -59,9 +61,9 @@
 <dialog class="app-dialog" id="openDialog" aria-labelledby="openTitle">
   <form method="post">{{ m.csrf() }}
     <div class="dlg-ico"><i class="bi bi-alarm"></i></div>
-    <h1 class="dlg-title" id="openTitle">ตั้งเวลาเปิดรับสมัคร</h1>
+    <h1 class="dlg-title" id="openTitle">ตั้งเวลา<span data-open-word></span>รับสมัคร</h1>
     <p class="dlg-text" data-open-event></p>
-    <div class="dlg-field"><label class="form-label" for="openAt">วันเวลาที่เปิดรับสมัคร</label>
+    <div class="dlg-field"><label class="form-label" for="openAt">วันเวลาที่<span data-open-word></span>รับสมัคร</label>
       <input class="form-control" type="datetime-local" id="openAt" name="open_at" required></div>
     <div class="dlg-actions"><button type="button" class="btn btn-light btn-pill" data-dialog-close>ปิด</button>
       <button class="btn btn-sta btn-pill">บันทึกเวลา</button></div>
@@ -78,7 +80,10 @@ document.addEventListener('click', function (e) {
   if (!b) return;
   var dlg = document.getElementById('openDialog'), form = dlg.querySelector('form');
   form.action = b.dataset.schedule;
-  form.open_at.value = b.dataset.at;
+  var at = document.getElementById('openAt');
+  at.name = b.dataset.field;
+  at.value = b.dataset.at;
+  dlg.querySelectorAll('[data-open-word]').forEach(function (w) { w.textContent = b.dataset.word; });
   dlg.querySelector('[data-open-event]').textContent = b.dataset.title;
   dlg.querySelector('[data-open-clear]').hidden = !b.dataset.at;
   dlg.showModal();

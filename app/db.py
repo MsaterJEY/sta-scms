@@ -111,6 +111,9 @@ class LocalRepo:
     def fresh(self, col, doc_id):
         return self.get(col, doc_id)
 
+    def fresh_where(self, col, **eq):
+        return self.where(col, **eq)
+
 
 class FirestoreRepo:
     def __init__(self, cred_raw):
@@ -204,11 +207,7 @@ CACHED = {"system_settings", "site_content", "positions", "divisions", "programs
           "announcement_categories", "faq_categories", "faqs", "ticket_categories", "equipment_categories", "home_banners",
           "announcements", "org_members", "org_charts", "calendar_entries", "approval_flows",
           "team_events", "team_positions", "team_applications", "join_rounds", "recruitment_rounds", "audit_logs"}
-CACHE_SECONDS = 60
-# ข้อมูลโครงสร้างที่แทบไม่เปลี่ยนระหว่างปี จำไว้ได้นานกว่า
-STEADY = {"positions", "divisions", "programs", "academic_years", "student_level_codes", "announcement_categories",
-          "faq_categories", "ticket_categories", "equipment_categories", "approval_flows"}
-STEADY_SECONDS = 300
+CACHE_SECONDS = 300  # 5 นาที ข้อมูลส่วนตัวที่ต้องเห็นผลทันทีให้ใช้ fresh / fresh_where
 
 
 def quota_exceeded(e):
@@ -217,7 +216,7 @@ def quota_exceeded(e):
 
 
 class CachedRepo:
-    """ครอบ repo จริง: จำผลอ่านของ CACHED ไว้ CACHE_SECONDS วินาที (STEADY_SECONDS สำหรับโครงสร้าง) ในเครื่องเดียวกัน
+    """ครอบ repo จริง: จำผลอ่านของ CACHED ไว้ CACHE_SECONDS วินาที ในเครื่องเดียวกัน
 
     - อ่านค่าสดเสมอเมื่อบันทึกข้อมูล (ไม่ใช่ GET) และงาน cron ผู้ที่เพิ่งบันทึกจะไม่ได้ค่าที่จำไว้ก่อนการบันทึกของตน (อาจได้เซิร์ฟเวอร์คนละเครื่อง)
     - เขียนแล้วล้างที่จำไว้ของ collection นั้นทันที
@@ -233,7 +232,7 @@ class CachedRepo:
     @staticmethod
     def _may_use(col, at):
         return (has_request_context() and request.method in ("GET", "HEAD") and not request.path.startswith("/cron")
-                and time.time() - at < (STEADY_SECONDS if col in STEADY else CACHE_SECONDS)
+                and time.time() - at < CACHE_SECONDS
                 and at > (session.get("wrote") or 0) + 1)
 
     def _valid(self, col, key):
@@ -289,8 +288,11 @@ class CachedRepo:
                           lambda rows: [d for d in rows if all(d.get(f) == v for f, v in eq.items())])
 
     def fresh(self, col, doc_id):
-        """อ่านค่าล่าสุดจากฐานข้อมูลเสมอ ใช้ก่อนเขียนทับในหน้าที่เป็น GET"""
+        """อ่านค่าล่าสุดจากฐานข้อมูลเสมอ ใช้ก่อนเขียนทับในหน้าที่เป็น GET และหน้าของเจ้าของข้อมูลเอง"""
         return self.inner.get(col, doc_id)
+
+    def fresh_where(self, col, **eq):
+        return self.inner.where(col, **eq)
 
     def all(self, col):
         return self._read(col, ("all",), lambda: self.inner.all(col))

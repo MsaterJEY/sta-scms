@@ -109,6 +109,13 @@ window.staText = (text, values = {}) => ((window.STA_TEXT || {})[text] || text).
   }, true);
   ['input', 'change'].forEach((t) => document.addEventListener(t, (e) => { if (e.target.matches?.('input, select, textarea')) clearBad(e.target); }));
 
+  // ตาราง .table-stack บนมือถือแสดงเป็นการ์ด ใช้หัวคอลัมน์เป็นชื่อกำกับแต่ละช่อง
+  const labelStacks = () => document.querySelectorAll('.table-stack').forEach((t) => {
+    const heads = [...t.querySelectorAll('thead th')].map((h) => h.textContent.trim());
+    t.querySelectorAll('tbody tr').forEach((tr) => [...tr.cells].forEach((td, i) => { if (td.colSpan === 1 && i && heads[i]) td.dataset.label = heads[i]; }));
+  });
+  labelStacks();
+
   // ---------- ค้นหา/กรองทันที: ฟอร์ม data-live ดึงหน้าเดิมพร้อมตัวกรอง แล้วแทนที่ทุกส่วนรอบฟอร์ม ----------
   const swapAround = (oldEl, newEl, oldForm, newForm) => {
     if (oldEl === oldForm) return;
@@ -161,6 +168,7 @@ window.staText = (text, values = {}) => ((window.STA_TEXT || {})[text] || text).
         const other = doc.querySelectorAll('form[data-live]')[idx];
         if (!other) { location.href = url; return; }
         swapAround(main, other.closest('main'), form, other);
+        labelStacks();
         history.replaceState(null, '', url);
         main.removeAttribute('aria-busy');
         say.textContent = ''; setTimeout(() => { say.textContent = T('อัปเดตผลการค้นหาแล้ว'); }, 50);

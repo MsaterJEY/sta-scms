@@ -10,7 +10,7 @@
     <div class="evx-sum-name">{{ ev.title }}</div>
     <div class="evx-sum-meta"><i class="bi bi-calendar3"></i>{{ dates }}</div>
     {% if ev.location %}<div class="evx-sum-meta"><i class="bi bi-geo-alt"></i>{{ ev.location }}</div>{% endif %}
-    {% if show_status %}<span class="evx-sum-status">{{ TEAM_EVENT_STATUS.get(ev.status, (ev.status,))[0] }}</span>{% if ev.status == 'WAITING' and ev.open_at %}<div class="evx-sum-meta"><i class="bi bi-alarm"></i>เปิดเอง {{ ev.open_at|thaidate }}</div>{% endif %}{% endif %}
+    {% if show_status %}<span class="evx-sum-status">{{ TEAM_EVENT_STATUS.get(ev.status, (ev.status,))[0] }}</span>{% if ev.status == 'WAITING' and ev.open_at %}<div class="evx-sum-meta"><i class="bi bi-alarm"></i>เปิดเอง {{ ev.open_at|thaidate }}</div>{% endif %}{% if ev.status != 'CLOSED' and ev.close_at %}<div class="evx-sum-meta"><i class="bi bi-alarm"></i>ปิดเอง {{ ev.close_at|thaidate }}</div>{% endif %}{% endif %}
   </div>
 </div>
 {% if ev.description %}<p class="evx-sum-desc pre-wrap">{{ ev.description }}</p>{% endif %}
@@ -223,6 +223,9 @@
             <input class="form-control" type="datetime-local" id="evOpenAt" name="open_at" value="{{ ev.open_at|inputdt if ev.open_at else '' }}"></div>
           {{ radio('open_mode', 'later', when, 'ยังไม่เปิด', '', 'เก็บไว้เป็น "รอเปิดรับสมัคร" แล้วค่อยกดเปิดหรือตั้งเวลาทีหลัง') }}
         </fieldset>
+        <div class="mt-3"><label class="form-label fw-semibold" for="evCloseAt">ปิดรับสมัครอัตโนมัติเมื่อ <span class="fw-normal text-secondary">(ไม่บังคับ)</span></label>
+          <input class="form-control" style="max-width:22rem" type="datetime-local" id="evCloseAt" name="close_at" value="{{ ev.close_at|inputdt if ev.close_at else '' }}">
+          <div class="form-text">เว้นว่างไว้ = กดปิดเอง</div></div>
         <div class="evx-nav evx-nav-split"><button type="button" class="btn btn-outline-secondary" data-step-go="2"><i class="bi bi-arrow-left"></i> ย้อนกลับ</button>
           <button class="btn btn-sta"><i class="bi bi-save"></i> บันทึกกิจกรรม</button></div>
       </form>
@@ -241,6 +244,14 @@
         <div class="d-flex flex-wrap gap-2"><input class="form-control w-auto flex-grow-1" type="datetime-local" id="evOpenAt" name="open_at" value="{{ ev.open_at|inputdt if ev.open_at else '' }}" required>
           <button class="btn btn-sta">{{ 'เปลี่ยนเวลา' if ev.open_at else 'ตั้งเวลา' }}</button>
           {% if ev.open_at %}<button class="btn btn-outline-secondary" name="action" value="clear" formnovalidate>ยกเลิกการตั้งเวลา</button>{% endif %}</div>
+      </form>{% endif %}
+      {% if ev.status != 'CLOSED' %}
+      <hr><form method="post" action="{{ url_for('team.schedule_close', eid=ev.id) }}">{{ m.csrf() }}
+        <label class="form-label" for="evCloseAt">ตั้งเวลาปิดอัตโนมัติ</label>
+        {% if ev.close_at %}<div class="mb-2"><span class="open-at"><i class="bi bi-alarm"></i>ปิดเอง {{ ev.close_at|thaidate }}</span></div>{% endif %}
+        <div class="d-flex flex-wrap gap-2"><input class="form-control w-auto flex-grow-1" type="datetime-local" id="evCloseAt" name="close_at" value="{{ ev.close_at|inputdt if ev.close_at else '' }}" required>
+          <button class="btn btn-sta">{{ 'เปลี่ยนเวลา' if ev.close_at else 'ตั้งเวลา' }}</button>
+          {% if ev.close_at %}<button class="btn btn-outline-secondary" name="action" value="clear" formnovalidate>ยกเลิกการตั้งเวลา</button>{% endif %}</div>
       </form>{% endif %}
     </div></div>
     {% endif %}

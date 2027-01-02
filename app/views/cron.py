@@ -40,10 +40,12 @@ def daily():
     from .announcements import publish_scheduled
     from .equipment import daily_equipment_jobs
     from .team import open_due
+    from .team_announce import tell_groups
     from .tickets import daily_ticket_jobs
 
     result = {"announcements_published": publish_scheduled(), "borrower_docs_deleted": daily_equipment_jobs(),
-              "tickets_over_sla": daily_ticket_jobs(), "team_events_opened": open_due()}
+              "tickets_over_sla": daily_ticket_jobs(), "team_events_opened": open_due(),
+              "team_groups_told": tell_groups()}
     # AUTH-06 ชั้นปีเกินระยะเวลาหลักสูตร
     over = [u for u in repo().all("users") if u.get("over_duration") and not u.get("over_duration_notified")]
     if over:

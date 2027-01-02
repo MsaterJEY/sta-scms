@@ -72,7 +72,7 @@
     {% endcall %}
 
     {% call section('ทีมงานกิจกรรม', 'people') %}
-      {{ item('team.index', 'people', 'สมัครทีมงานกิจกรรม', also=('team.detail',)) }}
+      {{ item('team.index', 'people', 'สมัครทีมงานกิจกรรม', also=('team.detail', 'team.confirm')) }}
       {{ item('team.my', 'card-checklist', 'สถานะการสมัครทีมงาน') }}
       {% if activities_on %}{{ item('activities.index', 'calendar-event', 'กิจกรรมและทีมงาน') }}{% endif %}
       {% if team_say or (S and activities_on and can('delegation.manage')) %}

@@ -22,6 +22,7 @@
         <div class="fw-bold mb-2">{{ ev.title }}</div>
         <div class="small text-secondary"><i class="bi bi-calendar3 me-1"></i>{{ ev.dates }}</div>
         {% if ev.location %}<div class="small text-secondary"><i class="bi bi-geo-alt me-1"></i>{{ ev.location }}</div>{% endif %}
+        {% if ev.close_at %}<div class="open-at"><i class="bi bi-alarm"></i>ปิดรับ {{ ev.close_at|thaidate }}</div>{% endif %}
         {% if ev.note %}<div class="small text-secondary"><i class="bi bi-info-circle me-1"></i>หมายเหตุ: {{ ev.note }}</div>{% endif %}
         <div class="team-tags">
           {% for p in ev.open_positions %}

@@ -6,7 +6,7 @@
 <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('join.index') }}" target="_blank">ดูหน้าสมัคร</a>
 {% if can('rec.manage') %}<a class="btn btn-sm btn-sta" href="{{ url_for('join.round_form') }}"><i class="bi bi-plus"></i> เปิดรอบรับสมัคร</a>{% endif %}
 {% endcall %}
-<div class="card"><div class="table-responsive"><table class="table mb-0 align-middle">
+<div class="card"><div class="table-responsive"><table class="table table-stack mb-0 align-middle">
   <thead><tr><th>รอบรับสมัคร</th><th>ประเภท</th><th>ชั้นปีที่รับ</th><th class="text-end">ผู้สมัคร</th><th class="text-end">มีคะแนนแล้ว</th><th class="text-end">ผ่าน</th><th>สถานะ</th><th></th></tr></thead><tbody>
   {% for r in rounds %}{% set st = JOIN_ROUND_STATUS.get(r.status, (r.status, 'secondary')) %}
   <tr><td><a class="fw-semibold" href="{{ url_for('join.applicants', rid=r.id) }}">{{ r.title }}</a><div class="small text-secondary">ปีการศึกษา {{ r.academic_year }}{% if r.close_at %} · ปิดรับ {{ r.close_at|thaidate }}{% endif %}</div></td>

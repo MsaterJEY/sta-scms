@@ -52,8 +52,30 @@
       {% if ev.announced_at %}<div class="small text-secondary mt-2">ประกาศล่าสุด {{ ev.announced_at|thaidate }} โดย {{ ev.announced_by_name }}</div>{% endif %}
     </div></div>
 
+    {% if n_listed and (can('team.group') or ev.group_link or ev.group_qr_path) %}
+    <div class="card mb-3" id="group"><div class="card-header">3. กลุ่มของทีมงาน</div><div class="card-body">
+      {% if ev.group_link or ev.group_qr_path %}
+      <div class="team-group mb-3">{% if ev.group_qr_path %}<a href="{{ team_group_qr_url(ev) }}" target="_blank" rel="noopener" class="team-group-qr"><img src="{{ team_group_qr_url(ev) }}" alt="คิวอาร์โค้ดกลุ่ม"></a>{% endif %}
+        <div class="small" style="min-width:0">{% if ev.group_link %}<a class="text-break" href="{{ ev.group_link }}" target="_blank" rel="noopener noreferrer">{{ ev.group_link }}</a>{% endif %}
+          <div class="text-secondary">{{ 'ทีมงานที่เห็นแล้ว ' ~ group_open ~ ' คน' if group_open else 'ทีมงานจะเห็นเมื่อหมดเวลาสละสิทธิ์' }}</div></div></div>
+      {% else %}<p class="small text-secondary">ใส่ไว้ก่อนได้ ผู้ที่ไม่สละสิทธิ์จะเห็นและได้รับแจ้งเมื่อหมดเวลาสละสิทธิ์</p>{% endif %}
+      {% if can('team.group') %}
+      <form method="post" action="{{ url_for('team.group', eid=ev.id) }}" enctype="multipart/form-data">{{ m.csrf() }}
+        <label class="form-label small" for="grLink">ลิงก์กลุ่ม</label>
+        <input class="form-control mb-2" type="url" id="grLink" name="link" value="{{ ev.group_link or '' }}" maxlength="500" pattern="https://.*" title="ขึ้นต้นด้วย https://" placeholder="https://line.me/...">
+        <label class="form-label small" for="grQr">รูปคิวอาร์โค้ด{{ ' (เลือกใหม่เพื่อเปลี่ยน)' if ev.group_qr_path }}</label>
+        <input class="form-control" type="file" id="grQr" name="qr" accept="image/png,image/jpeg,image/webp">
+        {% if ev.group_qr_path %}<div class="form-check mt-2"><input class="form-check-input" type="checkbox" id="grNoQr" name="remove_qr" value="1"><label class="form-check-label small" for="grNoQr">เอารูปคิวอาร์โค้ดออก</label></div>{% endif %}
+        <div class="small text-secondary mt-2">ใส่อย่างใดอย่างหนึ่งหรือทั้งสองอย่างก็ได้</div>
+        <button class="btn btn-outline-success w-100 mt-2">บันทึกลิงก์กลุ่ม</button>
+        {% if ev.group_link or ev.group_qr_path %}<button class="btn btn-link btn-sm text-danger w-100 mt-1" name="action" value="clear" formnovalidate data-confirm="ลบลิงก์กลุ่มของกิจกรรมนี้? ทีมงานจะไม่เห็นลิงก์อีก">ลบลิงก์กลุ่ม</button>{% endif %}
+      </form>{% endif %}
+      {% if outsiders %}<div class="small text-secondary mt-2">มีคนนอก {{ outsiders }} คนที่ไม่มีบัญชีในระบบ กรุณาส่งลิงก์ให้เอง</div>{% endif %}
+    </div></div>
+    {% endif %}
+
     {% if extra_ok %}
-    <div class="card mb-3"><div class="card-header">3. รอบเก็บตก</div><div class="card-body">
+    <div class="card mb-3"><div class="card-header">4. รอบเก็บตก</div><div class="card-body">
       {% if vacant %}<ul class="small mb-3 ps-3">{% for p in vacant %}<li>{{ p.name }} <span class="text-secondary">({{ p.division_name }})</span> ว่าง {{ p.left }} คน</li>{% endfor %}</ul>
       {% if manager %}<form method="post" action="{{ url_for('team.event_status', eid=ev.id) }}" data-confirm="เปิดรอบเก็บตก? เปิดรับเฉพาะตำแหน่งที่ยังว่าง รายชื่อที่ประกาศไปแล้วไม่เปลี่ยน">{{ m.csrf() }}
         <button class="btn btn-outline-success w-100" name="action" value="OPEN"><i class="bi bi-arrow-repeat me-1"></i>เปิดรอบเก็บตก</button></form>

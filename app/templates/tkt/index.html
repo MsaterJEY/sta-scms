@@ -11,7 +11,7 @@
 <h2 class="h6">คิวคำร้อง</h2>
 <ul class="nav nav-pills mb-2 small">{% for k, l in [('', 'ทั้งหมด'), ('SUBMITTED','รอรับเรื่อง'), ('CLAIMED','รับเรื่องแล้ว'), ('IN_PROGRESS','กำลังดำเนินการ'), ('WAITING_INFO','รอข้อมูล'), ('ANSWERED','ตอบแล้ว'), ('CLOSED','ปิด')] %}
   <li class="nav-item"><a class="nav-link {{ 'active' if (status or '') == k }}" href="?status={{ k }}">{{ l }}</a></li>{% endfor %}</ul>
-<div class="card mb-4"><div class="table-responsive"><table class="table table-sm table-hover mb-0">
+<div class="card mb-4"><div class="table-responsive"><table class="table table-stack table-sm table-hover mb-0">
   <thead><tr><th>รหัส</th><th>หัวข้อ</th><th>ประเภท</th><th>ส่งเมื่อ</th><th>สถานะ</th><th>สิทธิ์</th></tr></thead><tbody>
   {% for t in queue %}<tr><td><a href="{{ url_for('tickets.detail', tid=t.id) }}">{{ t.tracking_code }}</a></td><td>{{ t.title }}{% if t.sensitivity == 'RESTRICTED' %} <i class="bi bi-shield-lock text-danger" title="เรื่องจำกัด"></i>{% endif %}{% if t.routing_level != 'NORMAL' %} <span class="badge text-bg-dark">ส่งต่อนายก</span>{% endif %}{% if not t.submitter_id %} <span class="badge text-bg-light border">นิรนาม</span>{% endif %}</td>
     <td class="small">{{ cats.get(t.category_id, {}).get('name') }}</td><td class="small">{{ t.created_at|thaidate }}</td>

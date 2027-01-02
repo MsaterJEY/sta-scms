@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% import "macros.html" as m with context %}
+{% block title %}ยืนยันการสมัคร{% endblock %}
+{% macro row(label, value) %}<div><dt>{{ label }}</dt><dd>{{ value or '-' }}</dd></div>{% endmacro %}
+{% block content %}
+{% call m.page_header('ยืนยันการสมัคร', 'ตรวจรายละเอียดให้ถูกต้อง แล้วกดยืนยัน ใบสมัครจะยังไม่ถูกส่งจนกว่าจะกดยืนยัน') %}{% endcall %}
+<form method="post" action="{{ url_for('team.apply', pid=pos.id) }}" class="confirm-box">{{ m.csrf() }}
+  <div class="card mb-3"><div class="card-header"><i class="bi bi-calendar-event me-1"></i>งานที่สมัคร</div><div class="card-body">
+    <dl class="confirm-list">
+      {{ row('กิจกรรม', ev.title) }}{{ row('ตำแหน่ง', pos.name) }}{{ row('กอง', division) }}{{ row('วันจัดกิจกรรม', dates) }}{{ row('สถานที่', ev.location) }}
+      {% if pos.description %}<div><dt>รายละเอียดงาน</dt><dd class="pre-wrap">{{ pos.description }}</dd></div>{% endif %}
+      {% if ev.note %}{{ row('หมายเหตุ', ev.note) }}{% endif %}
+    </dl></div></div>
+  <div class="card mb-3"><div class="card-header"><i class="bi bi-person me-1"></i>ข้อมูลของคุณ</div><div class="card-body">
+    <dl class="confirm-list">
+      {{ row('ชื่อ-นามสกุล', full_name) }}{{ row('รหัสนักศึกษา', me.student_code) }}{{ row('ชั้นปี', me.year_level) }}
+      {{ row('ประเภท', TEAM_MEMBERS.get(info.type)) }}{{ row('กองต้นสังกัด', home_division) }}
+      {% if not need_gender %}{{ row('เพศ', TEAM_GENDERS.get(me.gender)) }}{% endif %}
+      {{ row('ชมรมจิตอาสา', 'ใช่ · ยินยอมไม่รับชั่วโมงกิจกรรม' if volunteer else 'ไม่ใช่') }}
+    </dl>
+    {% if need_gender %}<label class="form-label mt-3" for="cfGender">เพศ <span class="text-secondary">(ตำแหน่งนี้กำหนดเงื่อนไขเรื่องเพศ)</span></label>
+    <select class="form-select" id="cfGender" name="gender" required><option value="">ระบุเพศ</option>{% for k, l in TEAM_GENDERS.items() %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select>{% endif %}
+    {% if volunteer %}<div class="alert alert-warning small mt-3 mb-0"><i class="bi bi-exclamation-triangle-fill me-1"></i>คุณจะไม่ได้รับชั่วโมงกิจกรรมจากงานนี้ ถ้ากดผิด ให้กลับไปเลือกใหม่</div>{% endif %}
+  </div></div>
+  <input type="hidden" name="volunteer" value="{{ 'yes' if volunteer else 'no' }}">{% if volunteer %}<input type="hidden" name="accept_no_hours" value="1">{% endif %}
+  <div class="d-flex flex-wrap gap-2"><a class="btn btn-outline-secondary flex-fill" href="{{ url_for('team.detail', eid=ev.id) }}">กลับไปแก้ไข</a>
+    <button class="btn btn-sta flex-fill"><i class="bi bi-check-lg me-1"></i>ยืนยันการสมัคร</button></div>
+</form>
+{% endblock %}
