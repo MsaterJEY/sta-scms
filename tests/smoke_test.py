@@ -687,7 +687,7 @@ with app.app_context():
         app.config["PROPAGATE_EXCEPTIONS"] = False
         check(app.test_client().get("/login").status_code == 200, "pages with remembered data still open when the limit is reached")
         r = adm.get("/app/")
-        check(r.status_code == 503 and "เต็มโควตา" in r.get_data(as_text=True) and r.headers.get("Retry-After"), "limit reached shows a clear page")
+        check(r.status_code == 503 and "15:00" in r.get_data(as_text=True) and r.headers.get("Retry-After"), "limit reached shows a clear page")
         check(app.test_client().get("/no-such-page").status_code in (404, 503), "unknown page does not crash")
     finally:
         app.config["PROPAGATE_EXCEPTIONS"] = None
