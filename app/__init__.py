@@ -2,6 +2,7 @@
 import time
 
 from flask import Flask, make_response, render_template, request, session
+from flask.sessions import SecureCookieSessionInterface
 from flask_wtf.csrf import CSRFProtect
 from werkzeug.exceptions import HTTPException
 
@@ -33,10 +34,20 @@ small{color:#5d6f66}a{display:inline-block;margin-top:1rem;padding:.6rem 1.4rem;
 <br><a href="{{ home }}">ลองใหม่</a></main></body></html>"""
 
 
+class SiteSession(SecureCookieSessionInterface):
+    """รูปที่ให้เครือข่าย Vercel เก็บไว้เหมือนกันทุกคน จึงไม่ผูกกับ cookie (ถ้ามี Vary: Cookie จะเก็บร่วมกันไม่ได้)"""
+
+    def save_session(self, app, session, response):
+        if "Vercel-CDN-Cache-Control" in response.headers and not session.modified:
+            return
+        super().save_session(app, session, response)
+
+
 def create_app(config_object=Config, **overrides):
     app = Flask(__name__, instance_relative_config=False)
     app.config.from_object(config_object)
     app.config.update(overrides)
+    app.session_interface = SiteSession()
     csrf.init_app(app)
     init_repo(app)
 
@@ -136,7 +147,7 @@ def create_app(config_object=Config, **overrides):
     @app.after_request
     def remember_write(resp):
         """ผู้ที่เพิ่งบันทึกข้อมูลจะอ่านค่าสดช่วงหนึ่ง จึงเห็นผลทันที (ดู db.CachedRepo)"""
-        if request.method not in ("GET", "HEAD", "OPTIONS") and session.get("uid") and request.endpoint != "presence.ping":
+        if request.method not in ("GET", "HEAD", "OPTIONS") and session.get("uid") and request.endpoint not in ("presence.ping", "auth.login"):
             session["wrote"] = int(time.time())
         return resp
 

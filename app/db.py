@@ -108,6 +108,9 @@ class LocalRepo:
     def count(self, col, **eq):
         return len(self.where(col, **eq))
 
+    def fresh(self, col, doc_id):
+        return self.get(col, doc_id)
+
 
 class FirestoreRepo:
     def __init__(self, cred_raw):
@@ -200,7 +203,7 @@ class FirestoreRepo:
 CACHED = {"system_settings", "site_content", "positions", "divisions", "programs", "academic_years", "student_level_codes",
           "announcement_categories", "faq_categories", "faqs", "ticket_categories", "equipment_categories", "home_banners",
           "announcements", "org_members", "org_charts", "calendar_entries", "approval_flows",
-          "team_positions", "team_applications", "audit_logs"}
+          "team_events", "team_positions", "team_applications", "join_rounds", "recruitment_rounds", "audit_logs"}
 CACHE_SECONDS = 60
 # ข้อมูลโครงสร้างที่แทบไม่เปลี่ยนระหว่างปี จำไว้ได้นานกว่า
 STEADY = {"positions", "divisions", "programs", "academic_years", "student_level_codes", "announcement_categories",
@@ -224,6 +227,7 @@ class CachedRepo:
     def __init__(self, inner):
         self.inner = inner
         self.store = {}
+        self.gates = {}
         self.lock = threading.Lock()
 
     @staticmethod
@@ -232,14 +236,35 @@ class CachedRepo:
                 and time.time() - at < (STEADY_SECONDS if col in STEADY else CACHE_SECONDS)
                 and at > (session.get("wrote") or 0) + 1)
 
-    def _read(self, col, key, load):
+    def _valid(self, col, key):
+        """ค่าที่จำไว้ (เวลาที่อ่าน, ค่า) ถ้าคำขอนี้ใช้ได้"""
+        hit = self.store.get((col, key))
+        if not hit or not has_request_context() or request.method not in ("GET", "HEAD"):
+            return None
+        # ในหนึ่งหน้าอ่านเรื่องเดิมครั้งเดียวพอ แม้เป็นผู้ที่เพิ่งบันทึก
+        mine = hit[0] >= request.environ.setdefault("sta.t0", time.time())
+        return hit if mine or self._may_use(col, hit[0]) else None
+
+    def _read(self, col, key, load, pick=None):
+        """pick: หาคำตอบจากรายการทั้ง collection ที่จำไว้แล้ว โดยไม่ต้องอ่านใหม่"""
         if col not in CACHED:
             return load()
+        if has_request_context():
+            request.environ.setdefault("sta.t0", time.time())
+        with self.lock:
+            gate = self.gates.setdefault((col, key), threading.Lock()) if len(self.gates) < 5000 else threading.Lock()
+        with gate:  # คนเข้าพร้อมกันหลายคน อ่านจริงครั้งเดียว ที่เหลือรอใช้ผลเดียวกัน
+            hit = self._valid(col, key)
+            if hit:
+                return copy.deepcopy(hit[1])
+            whole = self._valid(col, ("all",)) if pick else None
+            if whole:
+                return copy.deepcopy(pick(whole[1]))
+            return self._load(col, key, load)
+
+    def _load(self, col, key, load):
         hit = self.store.get((col, key))
-        # ในหนึ่งหน้าอ่านเรื่องเดิมครั้งเดียวพอ แม้เป็นผู้ที่เพิ่งบันทึก
-        mine = has_request_context() and request.method in ("GET", "HEAD") and hit and hit[0] >= request.environ.setdefault("sta.t0", time.time())
-        if hit and (mine or self._may_use(col, hit[0])):
-            return copy.deepcopy(hit[1])
+        started = time.time()  # นับอายุจากตอนเริ่มอ่าน ถ้ามีคนบันทึกระหว่างอ่าน ผู้บันทึกจะไม่ได้ค่านี้
         try:
             value = load()
         except Exception as e:
@@ -247,7 +272,7 @@ class CachedRepo:
                 return copy.deepcopy(hit[1])
             raise
         with self.lock:
-            self.store[(col, key)] = (time.time(), copy.deepcopy(value))
+            self.store[(col, key)] = (started, copy.deepcopy(value))
         return value
 
     def _forget(self, col):
@@ -256,10 +281,16 @@ class CachedRepo:
                 del self.store[k]
 
     def get(self, col, doc_id):
-        return self._read(col, ("get", str(doc_id)), lambda: self.inner.get(col, doc_id))
+        return self._read(col, ("get", str(doc_id)), lambda: self.inner.get(col, doc_id),
+                          lambda rows: next((d for d in rows if d["id"] == str(doc_id)), None))
 
     def where(self, col, **eq):
-        return self._read(col, ("where", repr(sorted(eq.items()))), lambda: self.inner.where(col, **eq))
+        return self._read(col, ("where", repr(sorted(eq.items()))), lambda: self.inner.where(col, **eq),
+                          lambda rows: [d for d in rows if all(d.get(f) == v for f, v in eq.items())])
+
+    def fresh(self, col, doc_id):
+        """อ่านค่าล่าสุดจากฐานข้อมูลเสมอ ใช้ก่อนเขียนทับในหน้าที่เป็น GET"""
+        return self.inner.get(col, doc_id)
 
     def all(self, col):
         return self._read(col, ("all",), lambda: self.inner.all(col))

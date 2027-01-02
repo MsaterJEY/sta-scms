@@ -2,12 +2,12 @@
 import hashlib
 import os
 
-from flask import abort, Blueprint, current_app, redirect, render_template, request, Response, url_for
+from flask import abort, Blueprint, current_app, redirect, render_template, request, url_for
 
 from .. import branding
 from ..db import repo
 from ..services import approval_state
-from ..storage import load_bytes, mimetype_for
+from ..storage import public_image
 from ..utils import now, parse_dt
 from .calendar import home_calendar
 from .team import open_events
@@ -109,8 +109,7 @@ def hero_bg():
     h = repo().get("site_content", "home_hero") or {}
     if not h.get("bg_path"):
         abort(404)
-    return Response(load_bytes(h["bg_path"]), mimetype=mimetype_for(h["bg_path"]),
-                    headers={"Cache-Control": "public, max-age=86400"})
+    return public_image(h["bg_path"])
 
 
 @bp.route("/logo")
@@ -118,7 +117,7 @@ def logo():
     path = branding.logo_path()
     if not path:
         return redirect(branding.logo_url())
-    return Response(load_bytes(path), mimetype=mimetype_for(path), headers={"Cache-Control": "public, max-age=86400"})
+    return public_image(path)
 
 
 @bp.route("/favicon.ico")
@@ -132,8 +131,7 @@ def banner(bid):
     b = repo().get("home_banners", bid)
     if not b or not b.get("file_path"):
         abort(404)
-    return Response(load_bytes(b["file_path"]), mimetype=mimetype_for(b["file_path"]),
-                    headers={"Cache-Control": "public, max-age=86400"})
+    return public_image(b["file_path"])
 
 
 @bp.route("/")

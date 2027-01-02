@@ -240,6 +240,9 @@ def open_due():
     for ev in repo().where("team_events", status="WAITING"):
         if not ev.get("open_at") or ev["open_at"] > now_iso() or not repo().where("team_positions", event_id=ev["id"]):
             continue
+        latest = repo().fresh("team_events", ev["id"]) or {}  # รายการที่จำไว้อาจเก่า ตรวจสถานะจริงก่อนเปิด
+        if latest.get("status") != "WAITING" or latest.get("open_at") != ev["open_at"]:
+            continue
         repo().update("team_events", ev["id"], {"status": "OPEN", "open_at": None})
         audit("team.event_status", "team_event", ev["id"], new="OPEN", note=f"เปิดอัตโนมัติตามเวลา {thai_date(ev['open_at'])}", system=True)
         n += 1
@@ -323,7 +326,7 @@ def cover(eid):
     ev = _event(eid)
     if not ev.get("cover_path") or (ev.get("status") == "WAITING" and not is_manager()):
         abort(404)
-    return Response(load_bytes(ev["cover_path"]), mimetype=mimetype_for(ev["cover_path"]),
+    return Response(load_bytes(ev["cover_path"], keep=True), mimetype=mimetype_for(ev["cover_path"]),
                     headers={"Cache-Control": "public, max-age=86400"})
 
 

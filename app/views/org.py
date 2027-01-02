@@ -158,7 +158,7 @@ def chart_file(year):
     c = repo().get("org_charts", str(year))
     if not c or not c.get("file_path"):
         abort(404)
-    return Response(load_bytes(c["file_path"]), mimetype=mimetype_for(c["file_path"]),
+    return Response(load_bytes(c["file_path"], keep=True), mimetype=mimetype_for(c["file_path"]),
                     headers={"Cache-Control": "public, max-age=86400"})
 
 
@@ -168,7 +168,7 @@ def photo(mid):
     path = member_photo_path(m) if m else None
     if not path:
         abort(404)
-    return Response(load_bytes(path), mimetype=mimetype_for(path),
+    return Response(load_bytes(path, keep=True), mimetype=mimetype_for(path),
                     headers={"Cache-Control": "public, max-age=86400"})
 
 

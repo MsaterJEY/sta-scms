@@ -39,7 +39,7 @@ def _save(uid):
 def touch():
     """before_request: บันทึกเวลาใช้งานเมื่อเปิดหน้าเว็บ (ข้ามรูป ไฟล์ และคำขอจากสคริปต์)"""
     uid = session.get("uid")
-    if not uid or request.method != "GET" or request.endpoint in (None, "static", "presence.ping"):
+    if not uid or request.method != "GET" or request.endpoint in (None, "static", "presence.ping", "public.logo", "public.banner", "public.hero_bg"):
         return
     if "text/html" not in request.headers.get("Accept", "text/html"):
         return

@@ -136,7 +136,7 @@ def cover(aid):
     a = _ann(aid)
     if not a.get("cover_path") or not (is_published(a) or can("ann.manage") or can("ann.draft")):
         abort(404)
-    return Response(load_bytes(a["cover_path"]), mimetype=mimetype_for(a["cover_path"]),
+    return Response(load_bytes(a["cover_path"], keep=True), mimetype=mimetype_for(a["cover_path"]),
                     headers={"Cache-Control": "public, max-age=86400"})
 
 

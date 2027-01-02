@@ -683,6 +683,41 @@ with app.app_context():
               and "old.action1" in adm.get("/admin/audit?q=old.action&all=1").get_data(as_text=True), "audit page reads the latest rows, all rows on request")
         _ad.AUDIT_LATEST = keep
         check(repo().count("audit_logs", action="old.action1") == 1, "count without loading")
+        import threading as _th
+        from app import storage as _st
+        ev_c = repo().add("team_events", {"title": "ทดสอบแคชกิจกรรม", "status": "WAITING", "open_at": "2020-01-01T00:00:00+07:00", "start_date": "2099-01-01"})
+        repo().add("team_positions", {"event_id": ev_c, "name": "x"})
+        guests = [app.test_client() for _ in range(12)]
+        guests[0].get("/")
+        check(repo().get("team_events", ev_c)["status"] == "OPEN", "scheduled event still opens by itself")
+        _db._repo = _db.CachedRepo(slow); reads.clear()
+        ts = [_th.Thread(target=lambda c=c: c.get("/")) for c in guests]
+        [x.start() for x in ts]; [x.join() for x in ts]
+        check(reads.count("team_events") <= 3 and len([c for c in reads if c in _db.CACHED]) <= 20,
+              f"12 visitors at once share one set of reads ({ {c: reads.count(c) for c in set(reads)} })")
+        real.update("team_events", ev_c, {"status": "WAITING", "open_at": "2020-01-01T00:00:00+07:00"})
+        with app.test_request_context("/"):
+            repo().where("team_events", status="WAITING")
+        real.update("team_events", ev_c, {"status": "CLOSED", "open_at": None})
+        guests[1].get("/")
+        check(real.get("team_events", ev_c)["status"] == "CLOSED", "remembered schedule never reopens an event closed elsewhere")
+        repo().delete("team_events", ev_c)
+        for p in repo().where("team_positions", event_id=ev_c):
+            repo().delete("team_positions", p["id"])
+        with app.app_context():
+            pth = _st.save_bytes("site", b"\x89PNG-test", "png", "image/png")
+            repo().set("site_content", "branding", {"logo_path": pth})
+        u0 = re.search(r'rel="icon" href="([^"]+)"', guests[2].get("/").get_data(as_text=True)).group(1).replace("&amp;", "&")
+        for who, c in (("guest", guests[2]), ("signed-in", adm)):
+            r = c.get(u0)
+            check(r.status_code == 200 and "Vercel-CDN-Cache-Control" in r.headers and "Cookie" not in (r.headers.get("Vary") or "") and "Set-Cookie" not in r.headers,
+                  f"logo can be kept by the network ({who})")
+        check("Vercel-CDN-Cache-Control" not in adm.get("/app/").headers and "Cookie" in adm.get("/app/").headers.get("Vary", ""), "personal pages are never shared")
+        with app.app_context():
+            _st.delete_file(pth)
+        repo().delete("site_content", "branding")
+        check(pth not in _st._kept, "deleted image is forgotten")
+        check(app.test_client().get("/login").status_code == 200, "login page after the image test")
         slow.broken = True
         app.config["PROPAGATE_EXCEPTIONS"] = False
         check(app.test_client().get("/login").status_code == 200, "pages with remembered data still open when the limit is reached")

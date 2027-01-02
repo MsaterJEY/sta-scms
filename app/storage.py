@@ -10,9 +10,11 @@
 import base64
 import hashlib
 import os
+import threading
 import uuid
+from collections import OrderedDict
 
-from flask import current_app
+from flask import Response, current_app, request
 
 from .db import repo
 from .utils import now_iso
@@ -109,7 +111,38 @@ def _fs_id(path):
     return path[len(FS_PREFIX):].split(".", 1)[0]
 
 
-def load_bytes(path):
+# รูปสาธารณะที่ถูกเปิดบ่อย จำไว้ในหน่วยความจำ (ชื่อไฟล์ไม่ซ้ำ เปลี่ยนรูปได้ชื่อใหม่เสมอ จึงไม่มีรูปเก่าค้าง)
+_kept = OrderedDict()
+_kept_lock = threading.Lock()
+KEEP_BYTES = 24 * 1024 * 1024
+
+
+def load_bytes(path, keep=False):
+    """keep=True ใช้กับรูปสาธารณะเท่านั้น ไฟล์เข้ารหัสไม่จำไว้เสมอ"""
+    if not keep or path.endswith(".enc"):
+        return _load_bytes(path)
+    with _kept_lock:
+        if path in _kept:
+            _kept.move_to_end(path)
+            return _kept[path]
+    data = _load_bytes(path)
+    with _kept_lock:
+        _kept[path] = data
+        while sum(map(len, _kept.values())) > KEEP_BYTES:
+            _kept.popitem(last=False)
+    return data
+
+
+def public_image(path):
+    """รูปของเว็บไซต์ที่ใครก็ดูได้ (โลโก้ Banner พื้นหลัง) ถ้า URL มีรุ่น (v) ให้เครือข่ายของ Vercel เก็บไว้ส่งแทนเซิร์ฟเวอร์"""
+    resp = Response(load_bytes(path, keep=True), mimetype=mimetype_for(path), headers={"Cache-Control": "public, max-age=86400"})
+    if request.args.get("v"):
+        resp.headers["Cache-Control"] = "public, max-age=2592000, immutable"
+        resp.headers["Vercel-CDN-Cache-Control"] = "max-age=604800"
+    return resp
+
+
+def _load_bytes(path):
     if path.startswith(FS_PREFIX):
         file_id = _fs_id(path)
         meta = repo().get("files", file_id)
@@ -131,6 +164,8 @@ def load_bytes(path):
 
 
 def delete_file(path):
+    with _kept_lock:
+        _kept.pop(path, None)
     try:
         if path.startswith(FS_PREFIX):
             file_id = _fs_id(path)
