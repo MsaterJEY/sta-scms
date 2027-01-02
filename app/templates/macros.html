@@ -26,6 +26,15 @@
 </div>
 {% endmacro %}
 
+{# ยอดเข้าชมเว็บไซต์ ในหน้าระบบ (หน้าแรกของเว็บไซต์มีแบบแปลภาษาได้ใน public/home.html) #}
+{% macro visit_strip(v) %}
+<section class="visit-strip is-dash" aria-labelledby="h-visit">
+  <div class="visit-head"><i class="bi bi-eye" aria-hidden="true"></i>
+    <div><h2 id="h-visit">ยอดเข้าชมเว็บไซต์</h2><small>{% if v.since %}เริ่มนับ {{ v.since|thaiday }} · {% endif %}1 เครื่องนับวันละ 1 ครั้ง</small></div></div>
+  <dl>{% for label, n in [('วันนี้', v.today), ('เดือนนี้', v.month), ('ยอดรวม', v.total)] %}<div><dt>{{ label }}</dt><dd>{{ '{:,}'.format(n) }}</dd></div>{% endfor %}</dl>
+</section>
+{% endmacro %}
+
 {% macro empty(text='ยังไม่มีข้อมูล') %}
 <div class="text-center text-secondary py-4"><i class="bi bi-inbox fs-3 d-block mb-1"></i>{{ text }}</div>
 {% endmacro %}

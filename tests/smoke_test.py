@@ -729,6 +729,38 @@ with app.app_context():
         _db._repo = real
         repo().delete("site_content", "home_hero")
 
+    print("== delete accounts in the review queue")
+    def new_acc(code, **kw):
+        uid_ = repo().add("users", {"first_name": "ลบได้", "last_name": code, "student_code": code, "email": f"{code}@demo.local", "status": "ACTIVE",
+                                    "account_type": "OTHER_MRU", "system_roles": [], "password_hash": generate_password_hash("demo12345"),
+                                    "created_at": now().isoformat(), **kw})
+        repo().add("notifications", {"user_id": uid_, "title": "x", "is_read": False, "created_at": now().isoformat()})
+        repo().add("consents", {"user_id": uid_, "purpose": "REGISTER"})
+        return uid_
+    from werkzeug.security import generate_password_hash
+    bad, used_, okay = new_acc("406999001", needs_review=True), new_acc("406999002", over_duration=True), new_acc("406999003")
+    boss = new_acc("406999004", needs_review=True, system_roles=["SYS_ADMIN"], admin_level=1)
+    app_id = repo().add("team_applications", {"user_id": used_, "event_id": "zz", "position_id": "zz", "status": "PENDING"})
+    queue = get_ok(admin, "/admin/users?review=1").get_data(as_text=True)
+    check(f"/admin/users/{bad}/delete" in queue and f"/admin/users/{boss}/delete" not in queue
+          and "/delete" not in get_ok(admin, "/admin/users").get_data(as_text=True), "delete button only in the review queue")
+    check("ลบบัญชีนี้" in get_ok(admin, f"/admin/users/{bad}").get_data(as_text=True)
+          and "ใบสมัครทีมงาน 1 รายการ" in get_ok(admin, f"/admin/users/{used_}").get_data(as_text=True)
+          and 'id="delete"' not in get_ok(admin, f"/admin/users/{okay}").get_data(as_text=True), "edit page explains whether the account can be deleted")
+    gone = client_for("406999001")
+    check(client_for("406865010").post(f"/admin/users/{bad}/delete").status_code == 403 and repo().get("users", bad), "only admins delete accounts")
+    for x in (used_, okay, boss):
+        admin.post(f"/admin/users/{x}/delete")
+    check(all(repo().get("users", x) for x in (used_, okay, boss)), "accounts in use, reviewed, or admin are kept")
+    admin.post(f"/admin/users/{bad}/delete")
+    check(not repo().get("users", bad) and not repo().where("notifications", user_id=bad) and not repo().where("consents", user_id=bad)
+          and repo().where("audit_logs", action="user.delete", entity_id=bad), "queued account and its personal data are removed and logged")
+    check(gone.get("/profile").status_code == 302 and admin.post(f"/admin/users/{bad}/delete").status_code == 404, "deleted user is signed out")
+    repo().delete("team_applications", app_id); admin.post(f"/admin/users/{used_}/delete")
+    check(not repo().get("users", used_), "account can be deleted once its records are gone")
+    for x in (okay, boss):
+        repo().delete("users", x)
+
     print("== online users")
     onl = client_for("406765009")
     onl_id = repo().where("users", student_code="406765009")[0]["id"]
@@ -923,6 +955,50 @@ with app.app_context():
     ph.post(f"/team/manage/{tid}/status", data={"action": "delete"})
     check(not repo().get("team_events", tid) and not repo().where("team_applications", event_id=tid), "delete event with its data")
     check(not repo().get("activity_staff", tsid), "deleting event removes linked staff")
+
+    print("== reject with a reason, approve everyone")
+    ph.post("/team/manage/new", data={"title": "งานพิจารณา", "start_date": "2027-04-01"})
+    rev = repo().where("team_events", title="งานพิจารณา")[0]["id"]
+    ph.post(f"/team/manage/{rev}/positions", data={"name": "พยาบาล", "division_id": "ACTIVITY", "quota": "9", "applicant_type": "ALL", "gender": "ANY"})
+    rp = repo().where("team_positions", event_id=rev)[0]["id"]
+    def rapp(n, **kw):
+        return repo().add("team_applications", {"event_id": rev, "position_id": rp, "user_id": None, "full_name": n, "status": "PENDING",
+                                                "submitted_at": now().isoformat(), "round": 1, **kw})
+    u5_ = repo().where("users", student_code="406765005")[0]["id"]
+    r1, r2, r3, late = rapp("คนที่หนึ่ง", user_id=u5_), rapp("คนที่สอง"), rapp("คนที่สาม"), rapp("มาทีหลัง")
+    st_ = lambda x: repo().get("team_applications", x)
+    ph.post(f"/team/application/{r1}/status", data={"action": "REJECTED", "reason": " เวลาไม่ตรง<b> "})
+    check(st_(r1)["status"] == "REJECTED" and st_(r1)["reject_reason"] == "เวลาไม่ตรง<b>", "reject reason saved")
+    page = get_ok(ph, f"/team/manage/{rev}/applicants").get_data(as_text=True)
+    check("เวลาไม่ตรง&lt;b&gt;" in page and "แก้เหตุผล" in page and "ให้ผ่านทั้งหมด (3)" in page, "manager sees the reason and the approve-all button")
+    check("เวลาไม่ตรง" in ph.get(f"/export/team_applicants?fmt=tsv&event_id={rev}").get_data(as_text=True), "reason is exported")
+    check("เวลาไม่ตรง" not in eqh.get("/team/my").get_data(as_text=True), "reason hidden until announced")
+    check(client_for("406111011").post(f"/team/manage/{rev}/approve-all", data={"ids": [r2]}).status_code == 403 and st_(r2)["status"] == "PENDING", "approve-all is for organizers")
+    ph.post(f"/team/manage/{rev}/approve-all", data={"ids": [r1, r2, r3, tapps[0]["id"]]})
+    check([st_(x)["status"] for x in (r1, r2, r3, late)] == ["REJECTED", "APPROVED", "APPROVED", "PENDING"] and st_(r2)["result_hidden"]
+          and st_(r2)["full_name"] == "คนที่สอง", "approve-all only touches the pending people on the list")
+    ph.post(f"/team/manage/{rev}/approve-all", data={"ids": [late]})
+    check("ให้ผ่านทั้งหมด" not in ph.get(f"/team/manage/{rev}/applicants").get_data(as_text=True), "approve-all hidden when nobody is waiting")
+    ph.post(f"/team/manage/{rev}/status", data={"action": "CLOSED"})
+    repo().update("team_events", rev, {"deadlines": {"1": (now() + timedelta(days=2)).isoformat()}})
+    client_for("406765002").post(f"/team/manage/{rev}/announce", data={"count": "3"})
+    check("เวลาไม่ตรง&lt;b&gt;" in eqh.get("/team/my").get_data(as_text=True)
+          and any("ดูเหตุผล" in (n.get("body") or "") and "เวลาไม่ตรง" not in n["body"] for n in repo().where("notifications", user_id=u5_)), "applicant reads the reason after the announcement")
+    ph.post(f"/team/application/{r1}/status", data={"action": "PENDING"})
+    check(st_(r1)["reject_reason"] is None, "undoing the result clears the reason")
+    ph.post(f"/team/manage/{rev}/status", data={"action": "delete"})
+
+    print("== website visits")
+    v0 = app.test_client()
+    check(v0.post("/api/visit").status_code == 204 and v0.post("/api/visit").status_code == 204, "visit accepted without login")
+    app.test_client().post("/api/visit")
+    sv = repo().get("site_stats", "visits")
+    check(sv["total"] == 2 and sv["days"] == {now().strftime("%Y-%m-%d"): 2} and set(sv) == {"id", "total", "days"}, "one visit per browser per day, counts only")
+    repo().bump("site_stats", "visits", {"total": 1500, "days": {"2026-01-05": 1500}})
+    check("1,502" in get_ok(v0, "/").get_data(as_text=True), "home page shows total visits")
+    check("ยอดเข้าชม" not in get_ok(admin, "/app/").get_data(as_text=True), "personal overview has no visit counter")
+    page = get_ok(admin, "/reports/").get_data(as_text=True)
+    check("1,502" in page and "cVisit" in page, "report shows visits with the daily chart")
 
     print("== team announcement, decline, extra round")
     psec = client_for("406765002")

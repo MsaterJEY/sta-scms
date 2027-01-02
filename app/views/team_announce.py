@@ -199,7 +199,8 @@ def announce_post(eid):
     title = f"ผลการสมัครทีมงาน {ev.get('title')}"
     notify_each([(a.get("user_id"), title, f"คุณผ่านการคัดเลือก ตำแหน่ง {names.get(a.get('position_id')) or '-'} · สละสิทธิ์ได้ถึง {thai_date(until)}",
                   url_for("team.my")) for a in fresh]
-                + [(a.get("user_id"), title, APP_STATUS["REJECTED"][0], url_for("team.my")) for a in failed], event="TEAM")
+                + [(a.get("user_id"), title, APP_STATUS["REJECTED"][0] + (" · ดูเหตุผลได้ที่หน้าใบสมัครของคุณ" if a.get("reject_reason") else ""),
+                    url_for("team.my")) for a in failed], event="TEAM")
     flash(f"ประกาศรายชื่อ{round_name(n)}แล้ว {len(fresh)} คน และแจ้งผู้สมัครทุกคนแล้ว", "success")
     return back
 

@@ -1064,3 +1064,22 @@ main[aria-busy="true"] .card, main[aria-busy="true"] .accordion { opacity: .55; 
   .table-stack > tbody > tr > td[data-label]::before { content: attr(data-label); position: absolute; left: 1rem; width: 6.75rem; font-size: .82rem; line-height: 1.7; color: #5c6b63; font-weight: 400; }
   .table-stack > tbody > tr > td:empty:not([data-label]) { display: none; }
 }
+
+/* ---------- ยอดเข้าชมเว็บไซต์ ---------- */
+.visit-strip { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem 2rem; padding: 1rem 1.75rem; border-radius: 1.5rem; background: #fff; box-shadow: 0 8px 28px rgba(18, 59, 43, .10); }
+.visit-strip.is-dash { border: 1px solid var(--sta-border); border-radius: 1rem; box-shadow: none; margin-bottom: 1.75rem; }
+.visit-head { display: flex; align-items: center; gap: .85rem; }
+.visit-head > .bi { width: 2.75rem; height: 2.75rem; border-radius: .85rem; background: var(--sta-soft); color: var(--sta-secondary); display: grid; place-items: center; font-size: 1.3rem; flex-shrink: 0; }
+.visit-head h2 { font-size: 1.1rem; font-weight: 700; margin: 0; color: var(--sta-text); }
+.visit-head small { color: #5c6b63; }
+.visit-strip dl { display: flex; margin: 0; }
+.visit-strip dl > div { min-width: 7.5rem; padding: 0 1.25rem; text-align: center; border-left: 1px solid var(--sta-border); }
+.visit-strip dl > div:first-child { border-left: 0; }
+.visit-strip dt { font-size: .85rem; font-weight: 400; color: #5c6b63; }
+.visit-strip dd { margin: 0; font-family: var(--sta-font-head); font-size: 1.6rem; font-weight: 700; line-height: 1.25; color: var(--sta-primary); font-variant-numeric: tabular-nums; }
+@media (max-width: 767.98px) {
+  .visit-strip { padding: 1rem 1.1rem; border-radius: 1.1rem; }
+  .visit-strip dl { width: 100%; }
+  .visit-strip dl > div { flex: 1; min-width: 0; padding: 0 .4rem; }
+  .visit-strip dd { font-size: 1.35rem; }
+}

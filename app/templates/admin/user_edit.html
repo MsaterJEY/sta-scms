@@ -22,7 +22,20 @@
       {% for k, v in [('STUDYING','กำลังศึกษา'),('GRADUATED','สำเร็จการศึกษา'),('RESIGNED','ลาออก'),('SUSPENDED','พักการเรียน')] %}<option value="{{ k }}" {% if u.student_status == k %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></div>
   </div>
   <button class="btn btn-sta mt-3">บันทึก (ล้างคิวรอตรวจ)</button>
-</fieldset></form></div></div></div>
+</fieldset></form></div></div>
+{% if can_delete %}
+<div class="card mt-3" id="delete"><div class="card-header"><i class="bi bi-trash me-1"></i>ลบบัญชีในคิวรอตรวจ</div><div class="card-body">
+  {% if usage %}
+  <p class="mb-2">ยังลบไม่ได้ เพราะบัญชีนี้มีข้อมูลที่ใช้งานอยู่</p>
+  <ul class="mb-2">{% for label, n in usage %}<li>{{ label }} {{ n }} รายการ</li>{% endfor %}</ul>
+  <p class="small text-secondary mb-0">ถ้าต้องการลบ ให้เอารายการเหล่านี้ออกก่อน หรือเปลี่ยนสถานะบัญชีเป็น "{{ STATUS['SUSPENDED'][0] }}" เพื่อไม่ให้เข้าใช้งาน</p>
+  {% else %}
+  <p class="small text-secondary">ใช้กับบัญชีที่ไม่ควรอยู่ในระบบ เช่น กรอกรหัสนักศึกษาผิด ลบแล้วกู้คืนไม่ได้ เจ้าตัวเข้าใช้งานไม่ได้ทันที แต่ลงทะเบียนใหม่ได้</p>
+  <form method="post" action="{{ url_for('admin.user_delete', uid=u.id) }}">{{ m.csrf() }}
+    <button class="btn btn-outline-danger btn-sm" data-confirm="ลบบัญชีของ {{ u|uname }} ({{ u.student_code or u.email }}) ออกจากระบบถาวร? กู้คืนไม่ได้ แต่ลงทะเบียนใหม่ได้"><i class="bi bi-trash me-1"></i>ลบบัญชีนี้</button></form>
+  {% endif %}
+</div></div>
+{% endif %}</div>
 <div class="col-lg-5">
 <div class="card mb-3" id="admin-level"><div class="card-header"><i class="bi bi-shield-check me-1"></i>สิทธิ์ผู้ดูแลระบบ</div><div class="card-body">
   <div class="mb-2">ระดับปัจจุบัน: <b>{{ admin_levels[rank] }}</b></div>

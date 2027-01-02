@@ -62,6 +62,7 @@ EN = {
     "บริการที่มีไอคอน": "Services with the", "ใช้งานผ่าน {system} (ต้องเข้าสู่ระบบ)": "icon are in the {system} (sign-in required)",
     "สมัครทีมงาน": "Join activity staff", "ภาพรวมของฉัน": "My overview", "ร้านค้าสโมสร": "Club shop", "ส่งคำร้องออนไลน์": "Online requests",
     "รับสมัครกรรมการ": "Join the committee", "จองใช้ห้อง": "Room booking", "ช่วยเหลือ": "Help", "ต้องเข้าสู่ระบบ": "Sign-in required",
+    "ยอดเข้าชมเว็บไซต์": "Website visits", "เริ่มนับ {date}": "Counting since {date}", "เดือนนี้": "This month", "ยอดรวม": "All time",
     "ข่าวสารและประชาสัมพันธ์": "News and announcements", "ดูข่าวทั้งหมด": "View all news", "ข่าว": "News", "อ่านเพิ่มเติม": "Read more",
     "ยังไม่มีประกาศ": "No announcements yet", "กำลังเปิดรับสมัครทีมงานกิจกรรม": "Now recruiting activity staff",
     "ดูรายละเอียด {title}": "View details: {title}", "ปิดรับ {date}": "Closes {date}",

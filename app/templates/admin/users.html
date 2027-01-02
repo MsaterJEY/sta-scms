@@ -22,12 +22,15 @@
   <div class="col-6 col-md-2 form-check d-flex align-items-center gap-2 ps-4"><input class="form-check-input" type="checkbox" name="admins" value="1" id="ad" {% if args.get('admins') %}checked{% endif %}><label for="ad" class="form-check-label small">เฉพาะผู้ดูแลระบบ</label></div>
   <div class="live-btn col-6 col-md-1 d-grid"><button class="btn btn-sta">กรอง</button></div>
 </form>
+{% if args.get('review') %}<p class="small text-secondary">กด "ตรวจ" เพื่อแก้สาขาหรือชั้นปีแล้วบันทึก บัญชีจะออกจากคิว หรือกด "ลบ" ถ้าเป็นบัญชีที่ไม่ควรอยู่ในระบบ เช่น กรอกรหัสนักศึกษาผิด</p>{% endif %}
 <div class="card"><div class="table-responsive"><table class="table table-stack table-sm table-hover mb-0">
   <thead><tr><th>รหัสนักศึกษา</th><th>ชื่อ-นามสกุล</th><th>ประเภท</th><th>สาขา</th><th>ชั้นปี</th><th>สถานะ</th><th></th></tr></thead>
   <tbody>{% for u in users %}
   <tr><td>{{ u.student_code or '-' }}</td><td>{{ u|uname }}{% set rk = admin_rank(u) %}{% if rk %} <span class="badge {{ 'text-bg-success' if rk == 3 else 'text-bg-dark' }}" title="{{ admin_levels[rk] }}">{{ {1: 'ADMIN', 2: 'ADMIN+', 3: 'เจ้าของ'}[rk] }}</span>{% endif %}</td>
-    <td class="small">{{ u.account_type }}</td><td class="small">{{ programs.get(u.program_code, {}).get('name_th', u.program_code or '-') }}{% if u.needs_review %} <span class="badge text-bg-warning">ตรวจสาขา</span>{% endif %}{% if u.over_duration %} <span class="badge text-bg-info">เกินหลักสูตร</span>{% endif %}</td>
+    <td class="small">{{ u.account_type }}</td><td class="small">{{ programs.get(u.program_code, {}).get('name_th', u.program_code or '-') }}{% if u.needs_review %} <span class="badge text-bg-warning">ตรวจสาขา</span>{% endif %}{% if u.over_duration %} <span class="badge text-bg-info">เกินหลักสูตร</span>{% endif %}{% if args.get('review') and u.created_at %}<div class="text-secondary">ลงทะเบียน {{ u.created_at|thaidate }}</div>{% endif %}</td>
     <td>{{ u.year_level or '-' }}</td><td>{{ m.badge(u.status) }}</td>
-    <td><a class="btn btn-sm btn-outline-secondary" href="{{ url_for('admin.user_edit', uid=u.id) }}">แก้ไข</a></td></tr>
+    <td class="text-nowrap"><a class="btn btn-sm btn-outline-secondary" href="{{ url_for('admin.user_edit', uid=u.id) }}">{{ 'ตรวจ' if args.get('review') else 'แก้ไข' }}</a>
+      {% if args.get('review') and can_delete(u) %}<form class="d-inline" method="post" action="{{ url_for('admin.user_delete', uid=u.id) }}">{{ m.csrf() }}
+        <button class="btn btn-sm btn-outline-danger" data-confirm="ลบบัญชีของ {{ u|uname }} ({{ u.student_code or u.email }}) ออกจากระบบถาวร? กู้คืนไม่ได้ แต่ลงทะเบียนใหม่ได้"><i class="bi bi-trash"></i> ลบ</button></form>{% endif %}</td></tr>
   {% else %}<tr><td colspan="7">{{ m.empty() }}</td></tr>{% endfor %}</tbody></table></div></div>
 {% endblock %}

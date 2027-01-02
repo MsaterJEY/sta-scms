@@ -13,6 +13,7 @@ from ..rbac import (ADMIN_LEVELS, FUNCTIONS, GRANTOR, OWNER, PERMISSIONS, ROLE_G
                     members_by_role, permission_required, roles_for, vacant_fallback_positions)
 from ..seed import OLD_DIVISIONS, OLD_POSITIONS
 from ..services import audit, display_name, notify, send_email, user_map
+from ..storage import delete_file
 from ..utils import DEFAULT_SETTINGS, form_dt, now_iso, parse_dt, now, settings, sort_thai
 
 bp = Blueprint("admin", __name__, url_prefix="/admin")
@@ -39,6 +40,64 @@ def division_usage(code):
 
 
 # ---------- บัญชีผู้ใช้ ----------
+def in_review(u):
+    return bool(u.get("needs_review") or u.get("over_duration"))
+
+
+def deletable(actor, u):
+    """ลบได้เฉพาะบัญชีในคิวรอตรวจที่ไม่ใช่ผู้ดูแลระบบ และผู้ลบมีระดับสูงกว่า"""
+    return in_review(u) and not admin_rank(u) and u["id"] != actor["id"] and can_manage_account(actor, u)
+
+
+# ข้อมูลที่คนอื่นหรือรายงานใช้ต่อ ถ้ามีอยู่จะลบบัญชีไม่ได้ (ลบแล้วรายการเหล่านี้จะไม่รู้ว่าเป็นของใคร)
+LINKED = [("ตำแหน่ง", "position_holders", "user_id"), ("ทะเบียนกรรมการ", "member_roster", "user_id"),
+          ("ใบสมัครทีมงาน", "team_applications", "user_id"), ("รายชื่อทีมงาน", "activity_staff", "user_id"),
+          ("ใบสมัครกรรมการ/อนุกรรมการ", "join_applications", "user_id"), ("ใบสมัครสมาชิก", "member_applications", "user_id"),
+          ("คำขอยืมอุปกรณ์", "equipment_requests", "requester_id"), ("ค่าปรับ", "equipment_fines", "user_id"),
+          ("คำร้อง", "tickets", "submitter_id"), ("ใบสมัครกิจกรรม", "activity_applications", "user_id"),
+          ("การเช็กชื่อ", "attendance", "user_id"), ("ชั่วโมงกิจกรรม", "activity_hours", "user_id"),
+          ("สิทธิ์ที่ได้รับมอบ", "delegations", "to_user_id")]
+# ข้อมูลส่วนตัวที่ไม่มีใครใช้ต่อ ลบไปพร้อมบัญชี
+PERSONAL = ("notifications", "notification_deliveries", "password_requests", "password_resets", "consents")
+
+
+def account_usage(uid):
+    """ข้อมูลที่ผูกกับบัญชีนี้: [(ชื่อ, จำนวน)] ว่าง = ลบบัญชีได้"""
+    found = [(label, repo().count(col, **{field: uid})) for label, col, field in LINKED]
+    return [(label, n) for label, n in found if n]
+
+
+@bp.route("/users/<uid>/delete", methods=["POST"])
+@permission_required("admin.manage")
+def user_delete(uid):
+    """ลบบัญชีในคิวรอตรวจออกจากระบบถาวร เจ้าของรหัสนักศึกษาลงทะเบียนใหม่ได้"""
+    from .. import line
+    from .org import sync_profile_photo
+    u = repo().get("users", uid) or abort(404)
+    if admin_rank(u) or uid == current_user()["id"] or not can_manage_account(current_user(), u):
+        abort(403)
+    if not in_review(u):
+        flash("ลบได้เฉพาะบัญชีที่อยู่ในคิวรอตรวจ บัญชีนี้ตรวจแล้ว ถ้าไม่ให้ใช้งานให้เปลี่ยนสถานะเป็นระงับ", "danger")
+        return redirect(url_for("admin.user_edit", uid=uid))
+    usage = account_usage(uid)
+    if usage:
+        flash(f"ยังลบ {display_name(u)} ไม่ได้ เพราะมี" + " ".join(f"{label} {n} รายการ" for label, n in usage), "danger")
+        return redirect(url_for("admin.user_edit", uid=uid))
+    for col in PERSONAL:
+        for d in repo().where(col, user_id=uid):
+            repo().delete(col, d["id"])
+    line.unlink(uid)
+    presence.forget(uid)
+    if u.get("photo_path"):
+        sync_profile_photo(u, None)
+        delete_file(u["photo_path"])
+    repo().delete("users", uid)
+    audit("user.delete", "user", uid, old={"student_code": u.get("student_code"), "name": display_name(u),
+                                           "account_type": u.get("account_type")}, note="ลบบัญชีในคิวรอตรวจ")
+    flash(f"ลบบัญชีของ {display_name(u)} แล้ว", "success")
+    return redirect(url_for("admin.users", review=1))
+
+
 def _filter_users(args):
     users = repo().all("users")
     q = (args.get("q") or "").strip()
@@ -48,7 +107,7 @@ def _filter_users(args):
     if args.get("type"):
         users = [u for u in users if u.get("account_type") == args["type"]]
     if args.get("review"):
-        users = [u for u in users if u.get("needs_review") or u.get("over_duration")]
+        users = [u for u in users if in_review(u)]
     if args.get("admins"):
         users = [u for u in users if admin_rank(u)]
     if args.get("program"):
@@ -63,6 +122,7 @@ def users():
     pending = sorted(repo().where("password_requests", status="PENDING"), key=lambda r: r["created_at"])
     return render_template("admin/users.html", users=_filter_users(request.args), programs=programs, args=request.args,
                            admin_rank=admin_rank, admin_levels=ADMIN_LEVELS, has_owner=bool(repo().where("users", admin_level=OWNER)),
+                           can_delete=lambda u: deletable(current_user(), u),
                            pw_requests=pending, pw_users=user_map(r["user_id"] for r in pending))
 
 
@@ -241,7 +301,8 @@ def user_edit(uid):
                            is_self=is_self, manageable=manageable, rank=admin_rank(u), admin_levels=ADMIN_LEVELS,
                            levels=grantable_levels(me, u), can_transfer=admin_rank(me) == OWNER and not is_self and admin_rank(u) > 0,
                            temp_password=temp_password, sent_to=sent_to, send_failed=send_failed,
-                           pw_requests=pending, mail_ready=bool(current_app.config.get("SMTP_HOST")))
+                           pw_requests=pending, mail_ready=bool(current_app.config.get("SMTP_HOST")),
+                           can_delete=deletable(me, u), usage=account_usage(uid) if deletable(me, u) else [])
 
 
 TEMP_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789"  # ตัดตัวที่สับสนง่าย เช่น 0/O, 1/l/I

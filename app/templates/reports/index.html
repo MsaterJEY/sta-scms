@@ -5,6 +5,8 @@
 {% call m.page_header('รายงานและสถิติ', 'ปีการศึกษา ' ~ year) %}
 <form><select class="form-select form-select-sm" name="year" onchange="this.form.submit()">{% for y in years %}<option value="{{ y.id }}" {% if y.id|int == year %}selected{% endif %}>{{ y.id }}</option>{% endfor %}</select></form>
 {% endcall %}
+{{ m.visit_strip(visits()) }}
+<div class="card mb-3"><div class="card-header">ยอดเข้าชมรายวัน 30 วันล่าสุด</div><div class="card-body" style="height: 15rem"><canvas id="cVisit"></canvas></div></div>
 <div class="row g-3 mb-3">
   <div class="col-6 col-md-3"><div class="card stat"><div class="card-body"><div class="small text-secondary">ผู้ใช้ทั้งหมด</div><div class="num">{{ by_type.values()|sum }}</div></div></div></div>
   <div class="col-6 col-md-3"><div class="card stat"><div class="card-body"><div class="small text-secondary">คำขอยืมที่ใช้งานอยู่</div><div class="num">{{ eqp.active }}</div></div></div></div>
@@ -33,7 +35,10 @@
 {% block scripts %}
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <script>
-const green = '#1f6f4a';
+{% set v = visits() %}const green = '#1f6f4a';
+new Chart(document.getElementById('cVisit'), { type: 'bar',
+  data: { labels: {{ v.chart|map('first')|map('thaiday')|list|tojson }}, datasets: [{ data: {{ v.chart|map('last')|list|tojson }}, backgroundColor: green, borderRadius: 4 }] },
+  options: { maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { ticks: { maxRotation: 0, autoSkipPadding: 16 } }, y: { beginAtZero: true, ticks: { precision: 0 } } } } });
 new Chart(document.getElementById('cProgram'), { type: 'bar',
   data: { labels: {{ by_program.keys()|list|tojson }}, datasets: [{ data: {{ by_program.values()|list|tojson }}, backgroundColor: green, borderRadius: 4 }] },
   options: { indexAxis: 'y', plugins: { legend: { display: false } }, scales: { x: { beginAtZero: true, ticks: { precision: 0 } } } } });

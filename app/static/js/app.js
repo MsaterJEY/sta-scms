@@ -511,6 +511,20 @@ window.staText = (text, values = {}) => ((window.STA_TEXT || {})[text] || text).
     if (back) document.dispatchEvent(new Event('sta:back'));
   }, { passive: true, capture: true }));
 
+  // ---------- ยอดเข้าชมเว็บไซต์: แจ้ง 1 ครั้งต่อเบราว์เซอร์ต่อวัน (วันตามเวลาไทย) ----------
+  const countVisit = () => {
+    if (document.hidden) return;
+    document.removeEventListener('visibilitychange', countVisit);
+    try {
+      const day = new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10);
+      if (localStorage.getItem('sta_visit') === day) return;
+      localStorage.setItem('sta_visit', day);
+    } catch (e) { return; }
+    fetch('/api/visit', { method: 'POST', credentials: 'same-origin', headers: { 'X-CSRFToken': csrf } }).catch(() => {});
+  };
+  document.addEventListener('visibilitychange', countVisit);
+  countVisit();
+
   // ---------- บอกระบบว่ายังใช้งานอยู่ (เฉพาะตอนที่แท็บเปิดให้เห็นและมีคนใช้) และอัปเดตตัวเลขแจ้งเตือนที่กระดิ่ง ----------
   if (document.body.hasAttribute('data-online')) {
     const PING_MS = 300000; // ทุก 5 นาที (ONLINE_MINUTES ใน presence.py ต้องมากกว่านี้)

@@ -20,7 +20,7 @@ WEBSITE_ENDPOINTS = {"org.index", "auth.login", "auth.register", "auth.setup", "
 OPEN_BLUEPRINTS = {"public", "static"}
 OPEN_ENDPOINTS = WEBSITE_ENDPOINTS | {
     "static", "auth.parse_code", "auth.logout", "org.chart", "org.photo", "announcements.cover", "team.cover",
-    "tickets.detail", "tickets.action", "line.webhook", "cron.daily", "calendar.index", "presence.ping",
+    "tickets.detail", "tickets.action", "line.webhook", "cron.daily", "calendar.index", "presence.ping", "visits.visit",
 }
 
 
@@ -51,7 +51,7 @@ def create_app(config_object=Config, **overrides):
     csrf.init_app(app)
     init_repo(app)
 
-    from . import branding, exports, i18n, presence, rbac, utils
+    from . import branding, exports, i18n, presence, rbac, utils, visits
     from .services import display_name
     from .views import (activities, admin, announcements, auth, calendar, cron, dashboard, documents, equipment,
                         public, recruitment, reports, team, tickets)
@@ -63,6 +63,7 @@ def create_app(config_object=Config, **overrides):
         app.register_blueprint(mod.bp)
     app.register_blueprint(roster.members_bp)
     app.register_blueprint(presence.bp)
+    app.register_blueprint(visits.bp)
     csrf.exempt(line_view.webhook)  # LINE เรียกเข้ามาเอง ตรวจด้วยลายเซ็นแทน CSRF
     app.register_blueprint(exports.bp)
     csrf.exempt(cron.bp)
@@ -104,6 +105,7 @@ def create_app(config_object=Config, **overrides):
             "has_role": rbac.has_role,
             "ROLE_LABELS": rbac.ROLE_LABELS,
             "unread_count": unread,
+            "visits": visits.summary,
             "db_backend": app.config.get("DB_BACKEND"),
             "STATUS": STATUS_LABELS,
             "footer_year": utils.now().year,
@@ -147,7 +149,7 @@ def create_app(config_object=Config, **overrides):
     @app.after_request
     def remember_write(resp):
         """ผู้ที่เพิ่งบันทึกข้อมูลจะอ่านค่าสดช่วงหนึ่ง จึงเห็นผลทันที (ดู db.CachedRepo)"""
-        if request.method not in ("GET", "HEAD", "OPTIONS") and session.get("uid") and request.endpoint not in ("presence.ping", "auth.login"):
+        if request.method not in ("GET", "HEAD", "OPTIONS") and session.get("uid") and request.endpoint not in ("presence.ping", "visits.visit", "auth.login"):
             session["wrote"] = int(time.time())
         return resp
 

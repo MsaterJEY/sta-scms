@@ -54,6 +54,9 @@
 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
   <div><div class="fw-semibold">ผู้สมัครตามตัวกรอง ({{ rows|length }} คน)</div><div class="small text-secondary">ผู้สมัครจะรู้ผลเมื่อกดประกาศรายชื่อ</div></div>
   <div class="page-actions d-flex flex-wrap gap-2">
+    {% set waiting = rows|selectattr('status', 'equalto', 'PENDING')|list %}
+    {% if waiting %}<form method="post" action="{{ url_for('team.approve_all', eid=ev.id) }}">{{ m.csrf() }}{% for a in waiting %}<input type="hidden" name="ids" value="{{ a.id }}">{% endfor %}
+      <button class="btn btn-sm btn-success w-100" data-confirm="ให้ผู้สมัครที่รอพิจารณาผ่านทั้งหมด {{ waiting|length }} คน? เฉพาะคนที่แสดงในรายการนี้ ผู้สมัครจะยังไม่รู้ผลจนกว่าจะประกาศรายชื่อ"><i class="bi bi-check2-all"></i> ให้ผ่านทั้งหมด ({{ waiting|length }})</button></form>{% endif %}
     <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#addModal" {% if not positions %}disabled{% endif %}><i class="bi bi-person-plus"></i> เพิ่มคนนอก</button>
     <button type="button" class="btn btn-sm btn-outline-secondary" data-copy-url="{{ url_for('team.applicants_text', eid=ev.id, **query) }}"><i class="bi bi-list-ol"></i> คัดลอกรายชื่อ</button>
     <a class="btn btn-sm btn-outline-secondary" target="_blank" rel="noopener" href="{{ url_for('team.applicants_print', eid=ev.id, **query) }}"><i class="bi bi-printer"></i> พิมพ์สรุป</a>
@@ -72,13 +75,15 @@
       {% if a.no_hours %}<form method="post" action="{{ url_for('team.application_status', aid=a.id) }}" class="d-inline">{{ m.csrf() }}<span class="badge text-bg-warning tag-x" title="ยินยอมไม่รับชั่วโมงกิจกรรมแล้ว">ชมรมจิตอาสา<button name="action" value="untag" title="ลบแท็ก" aria-label="ลบแท็กชมรมจิตอาสาของ {{ a.full_name }}" data-confirm="ลบแท็กชมรมจิตอาสาของ {{ a.full_name }}? ใช้เมื่อผู้สมัครกดผิด ลบแล้วจะได้รับชั่วโมงกิจกรรมตามปกติ"><i class="bi bi-x"></i></button></span></form>{% endif %}</td>
     <td>{{ a.student_code or '-' }}</td><td>{{ a.year_level or '-' }}</td><td class="small">{{ a.home_division }}</td>
     <td>{{ a.position_name }}<div class="small text-secondary">{{ a.division_name }}</div></td>
-    <td><span class="badge text-bg-{{ st[1] }}">{{ st[0] }}</span>{% if a.status == 'APPROVED' %}<div class="small text-secondary">{{ 'ประกาศแล้ว' if a.announced_round else 'ยังไม่ประกาศ' }}</div>{% endif %}</td>
+    <td><span class="badge text-bg-{{ st[1] }}">{{ st[0] }}</span>{% if a.status == 'APPROVED' %}<div class="small text-secondary">{{ 'ประกาศแล้ว' if a.announced_round else 'ยังไม่ประกาศ' }}</div>{% endif %}
+      {% if a.status == 'REJECTED' %}{% if a.reject_reason %}<div class="small text-break mt-1">เหตุผล: {{ a.reject_reason }}</div>{% endif %}
+      {% if a.result_hidden %}<button type="button" class="btn btn-link btn-sm p-0 small" data-reject="{{ url_for('team.application_status', aid=a.id) }}" data-name="{{ a.full_name }}" data-reason="{{ a.reject_reason or '' }}">{{ 'แก้เหตุผล' if a.reject_reason else 'เพิ่มเหตุผล' }}</button>{% endif %}{% endif %}</td>
     <td class="small text-secondary">{{ a.submitted_at|thaidate }}{% if a.round and a.round > 1 %}<div>{{ team_round_name(a.round) }}</div>{% endif %}</td>
     <td>
       <form method="post" action="{{ url_for('team.application_status', aid=a.id) }}" class="d-flex gap-1">{{ m.csrf() }}
         {% if a.status == 'PENDING' %}
         <button name="action" value="APPROVED" class="btn btn-sm btn-success" title="ผ่านการคัดเลือก" aria-label="ผ่านการคัดเลือก"><i class="bi bi-check-lg"></i></button>
-        <button name="action" value="REJECTED" class="btn btn-sm btn-danger" title="ไม่ผ่าน" aria-label="ไม่ผ่าน"><i class="bi bi-x-lg"></i></button>
+        <button type="button" class="btn btn-sm btn-danger" title="ไม่ผ่าน" aria-label="ไม่ผ่าน" data-reject="{{ url_for('team.application_status', aid=a.id) }}" data-name="{{ a.full_name }}" data-reason=""><i class="bi bi-x-lg"></i></button>
         {% elif a.status != 'DECLINED' %}
         {% if a.announced_round and not a.user_id %}<button name="action" value="DECLINED" class="btn btn-sm btn-outline-secondary" data-confirm="บันทึกว่า {{ a.full_name }} สละสิทธิ์? ใช้กับคนนอกที่ไม่มีบัญชี">สละสิทธิ์</button>{% endif %}
         <button name="action" value="PENDING" class="btn btn-sm btn-outline-secondary" title="ยกเลิกผล กลับเป็นรอพิจารณา" {% if a.announced_round %}data-confirm="ยกเลิกผลของ {{ a.full_name }}? ประกาศรายชื่อไปแล้ว ระบบจะแจ้งผู้สมัครว่าผลเดิมถูกยกเลิก"{% endif %}><i class="bi bi-arrow-counterclockwise"></i> ยกเลิก</button>
@@ -92,6 +97,18 @@
   </tr>
   {% else %}<tr><td colspan="8">{{ m.empty('ไม่พบผู้สมัครที่ตรงกับเงื่อนไข') }}</td></tr>{% endfor %}
   </tbody></table></div></div>
+
+<dialog class="app-dialog is-danger" id="rejectDialog" aria-labelledby="rejectTitle">
+  <form method="post">{{ m.csrf() }}<input type="hidden" name="action" value="REJECTED">
+    <div class="dlg-ico"><i class="bi bi-x-lg"></i></div>
+    <h1 class="dlg-title text-center" id="rejectTitle"></h1>
+    <p class="dlg-text text-center">ผู้สมัครจะเห็นผลและเหตุผลนี้เมื่อประกาศรายชื่อ</p>
+    <div class="dlg-field"><label class="form-label" for="rejectReason">เหตุผล (ไม่บังคับ)</label>
+      <textarea class="form-control" id="rejectReason" name="reason" rows="3" maxlength="300" placeholder="เช่น ตำแหน่งนี้มีผู้สมัครเกินจำนวนที่รับ"></textarea></div>
+    <div class="dlg-actions"><button type="button" class="btn btn-light btn-pill" data-dialog-close>ยกเลิก</button>
+      <button class="btn btn-danger btn-pill">บันทึกว่าไม่ผ่าน</button></div>
+  </form>
+</dialog>
 
 <div class="modal fade" id="addModal" tabindex="-1" aria-labelledby="addModalTitle" aria-hidden="true">
   <div class="modal-dialog"><div class="modal-content">
@@ -119,3 +136,14 @@
   </div></div>
 </div>
 {% endblock %}
+{% block scripts %}<script>
+document.addEventListener('click', function (e) {
+  var b = e.target.closest('[data-reject]');
+  if (!b) return;
+  var dlg = document.getElementById('rejectDialog');
+  dlg.querySelector('form').action = b.dataset.reject;
+  dlg.querySelector('#rejectTitle').textContent = 'ไม่ผ่าน: ' + b.dataset.name;
+  dlg.querySelector('#rejectReason').value = b.dataset.reason;
+  dlg.showModal();
+});
+</script>{% endblock %}

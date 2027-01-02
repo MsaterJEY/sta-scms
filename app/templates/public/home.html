@@ -56,7 +56,7 @@
 {% endblock %}
 
 {% block content %}
-<section class="panel panel-float mb-5" id="services">
+<section class="panel panel-float mb-4" id="services">
   <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
     <div>
       <h2 class="home-h2 mb-1">{{ _('บริการสำหรับนักศึกษา') }}</h2>
@@ -80,6 +80,16 @@
     </a>
     {% endfor %}
   </div>
+</section>
+
+{% set v = visits() %}
+<section class="visit-strip mb-5" aria-labelledby="h-visit">
+  <div class="visit-head"><i class="bi bi-eye" aria-hidden="true"></i>
+    <div><h2 id="h-visit">{{ _('ยอดเข้าชมเว็บไซต์') }}</h2>{% if v.since %}<small>{{ _('เริ่มนับ {date}', date=v.since|thaiday) }}</small>{% endif %}</div></div>
+  <dl>
+    {% for label, n in [('วันนี้', v.today), ('เดือนนี้', v.month), ('ยอดรวม', v.total)] %}
+    <div><dt>{{ _(label) }}</dt><dd>{{ '{:,}'.format(n) }}</dd></div>{% endfor %}
+  </dl>
 </section>
 
 <section class="mb-5">

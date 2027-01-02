@@ -913,9 +913,11 @@ def application_status(aid):
         flash(f"บันทึกการสละสิทธิ์ของ {a.get('full_name')} แล้ว", "success")
     elif action in APP_STATUS:
         # ผลยังไม่แจ้งผู้สมัครจนกว่าจะประกาศรายชื่อ ถ้าแก้ผลหลังประกาศ ต้องประกาศใหม่
+        reason = request.form.get("reason", "").strip()[:300] if action == "REJECTED" else ""
         repo().update("team_applications", aid, {"status": action, "decided_by": current_user()["id"], "decided_at": now_iso(),
-                                                 "result_hidden": action != "PENDING", "announced_round": None})
-        audit("team.applicant_status", "team_application", aid, old=a.get("status"), new=action)
+                                                 "result_hidden": action != "PENDING", "announced_round": None,
+                                                 "reject_reason": reason or None})
+        audit("team.applicant_status", "team_application", aid, old=a.get("status"), new=action, note=reason or None)
         sync_staff(ev, dict(a, status=action))
         if a.get("user_id") and a.get("announced_round"):
             notify(a["user_id"], f"มีการแก้ผลการคัดเลือกทีมงาน {ev.get('title')}", "ผลเดิมถูกยกเลิก กรุณารอประกาศใหม่",
@@ -924,6 +926,30 @@ def application_status(aid):
     else:
         abort(400)
     return redirect(request.referrer or url_for("team.applicants", eid=ev["id"]))
+
+
+@bp.route("/manage/<eid>/approve-all", methods=["POST"])
+def approve_all(eid):
+    """ให้ผู้สมัครที่รอพิจารณาผ่านทั้งหมด เฉพาะรายชื่อที่ผู้จัดเห็นบนหน้าจอตอนกด (คนที่สมัครเข้ามาทีหลังต้องพิจารณาเอง)"""
+    denied = manager_required()
+    if denied:
+        return denied
+    ev, ids = _event(eid), set(request.form.getlist("ids"))
+    rows = [a for a in repo().where("team_applications", event_id=eid) if a["id"] in ids and a.get("status") == "PENDING"]
+    if not rows:
+        flash("ไม่มีผู้สมัครที่รอพิจารณา", "info")
+    else:
+        done = {"status": "APPROVED", "decided_by": current_user()["id"], "decided_at": now_iso(), "result_hidden": True,
+                "announced_round": None, "reject_reason": None}
+        rows = [dict(a, **done) for a in rows]
+        repo().set_many([("team_applications", a["id"], a) for a in rows])
+        audit("team.approve_all", "team_event", eid, new={"count": len(rows), "names": [a.get("full_name") for a in rows]})
+        if ev.get("activity_id"):
+            for a in rows:
+                sync_staff(ev, a)
+        flash(f"ให้ผ่านการคัดเลือกแล้ว {len(rows)} คน ผู้สมัครจะรู้ผลเมื่อประกาศรายชื่อ", "success")
+        tell_ready(eid)
+    return redirect(request.referrer or url_for("team.applicants", eid=eid))
 
 
 @bp.route("/manage/<eid>/list.txt")
@@ -973,10 +999,10 @@ def ds_team_applicants(args):
     out = [[a.get("full_name"), a.get("student_code"), a.get("year_level"), a["division_name"], a["position_name"],
             a["home_division"], MEMBER_LABELS.get(a.get("member_type"), ""), GENDER_LABELS.get(a.get("gender"), ""),
             APP_STATUS.get(a.get("status"), (a.get("status"),))[0], "ชมรมจิตอาสา" if a.get("no_hours") else "",
-            thai_date(a.get("submitted_at"))]
+            a.get("reject_reason") or "", thai_date(a.get("submitted_at"))]
            for a in _grouped(rows)]
     return "team-applicants", ["ชื่อ-นามสกุล", "รหัสนักศึกษา", "ชั้นปี", "กอง", "ตำแหน่ง", "กองต้นสังกัด", "ประเภท", "เพศ",
-                               "สถานะ", "แท็ก", "วันที่สมัคร"], out
+                               "สถานะ", "แท็ก", "เหตุผลที่ไม่ผ่าน", "วันที่สมัคร"], out
 
 
 from .team_announce import announced_groups, tell_groups, tell_ready  # noqa: E402 (อยู่ท้ายไฟล์เพราะโมดูลนั้นใช้ตัวช่วยจากไฟล์นี้)

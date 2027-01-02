@@ -2,6 +2,7 @@
 {% import "macros.html" as m with context %}
 {% block title %}ใบสมัครทีมงานของฉัน{% endblock %}
 
+{% macro reject_reason(a) %}{% if a.status == 'REJECTED' and not a.result_hidden and a.reject_reason %}<div class="small mt-1 text-break">เหตุผล: {{ a.reject_reason }}</div>{% endif %}{% endmacro %}
 {% macro status_badge(a) %}{% set st = team_shown(a) %}<span class="badge text-bg-{{ st[1] }}">{{ st[0] }}</span>{% endmacro %}
 
 {% block content %}
@@ -36,6 +37,7 @@
       <div class="fw-bold fs-5 text-sta"><i class="bi bi-calendar-event me-1"></i>{{ events.get(a.event_id, {}).get('title') or '-' }}</div>
       <div class="mt-1"><i class="bi bi-diagram-3 me-1 text-sta"></i>{{ team_division(p, div_names) }} › {{ p.get('name') or '-' }}</div>
       <div class="small text-secondary mt-1"><i class="bi bi-clock me-1"></i>สมัครเมื่อ {{ a.submitted_at|thaidate }}</div>
+      {{ reject_reason(a) }}
     </div>
     <div class="fs-5">{{ status_badge(a) }}</div>
   </div>
@@ -51,7 +53,7 @@
     <td class="small">{{ team_division(p, div_names) }}</td>
     <td>{{ p.get('name') or '-' }}</td>
     <td class="small text-secondary">{{ a.submitted_at|thaidate }}</td>
-    <td>{{ status_badge(a) }}{% if a.until and not a.can_decline %}<div class="small text-secondary">หมดเวลาสละสิทธิ์แล้ว</div>{% endif %}{% if a.no_hours %} <span class="badge text-bg-warning" title="สมาชิกชมรมจิตอาสา ยินยอมแล้ว">ชมรมจิตอาสา</span>{% endif %}{% if a.activity_id %}<div><a class="small" href="{{ url_for('activities.detail', aid=a.activity_id) }}">เช็กชื่อ/ชั่วโมงกิจกรรม</a></div>{% endif %}</td>
+    <td>{{ status_badge(a) }}{{ reject_reason(a) }}{% if a.until and not a.can_decline %}<div class="small text-secondary">หมดเวลาสละสิทธิ์แล้ว</div>{% endif %}{% if a.no_hours %} <span class="badge text-bg-warning" title="สมาชิกชมรมจิตอาสา ยินยอมแล้ว">ชมรมจิตอาสา</span>{% endif %}{% if a.activity_id %}<div><a class="small" href="{{ url_for('activities.detail', aid=a.activity_id) }}">เช็กชื่อ/ชั่วโมงกิจกรรม</a></div>{% endif %}</td>
   </tr>
   {% endfor %}
   </tbody></table></div></div>

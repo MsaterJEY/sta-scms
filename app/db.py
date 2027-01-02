@@ -61,6 +61,18 @@ class LocalRepo:
             self._write(db)
         return str(doc_id)
 
+    def bump(self, col, doc_id, by):
+        """บวกจำนวนเข้าไปในเอกสาร: by = {ฟิลด์: จำนวน หรือ {ฟิลด์ย่อย: จำนวน}}"""
+        def plus(d, inc):
+            for k, v in inc.items():
+                d[k] = plus(dict(d.get(k) or {}), v) if isinstance(v, dict) else (d.get(k) or 0) + v
+            return d
+        with self.lock:
+            db = self._read()
+            c = db.setdefault(col, {})
+            c[str(doc_id)] = plus(c.get(str(doc_id)) or {}, by)
+            self._write(db)
+
     def set_many(self, items):
         """เขียนหลายเอกสารในครั้งเดียว: items = [(collection, doc_id, data)]"""
         with self.lock:
@@ -150,6 +162,14 @@ class FirestoreRepo:
         self.client.collection(col).document(str(doc_id)).set(data, merge=merge)
         return str(doc_id)
 
+    def bump(self, col, doc_id, by):
+        """บวกจำนวนที่ฐานข้อมูลโดยไม่ต้องอ่านก่อน คนเข้าพร้อมกันจึงไม่นับทับกัน"""
+        from google.cloud.firestore_v1 import Increment
+
+        def inc(d):
+            return {k: inc(v) if isinstance(v, dict) else Increment(v) for k, v in d.items()}
+        self.client.collection(col).document(str(doc_id)).set(inc(by), merge=True)
+
     def set_many(self, items):
         """เขียนหลายเอกสารด้วย batch (1 round trip ต่อ 400 เอกสาร): items = [(collection, doc_id, data)]"""
         items = list(items)
@@ -206,7 +226,7 @@ class FirestoreRepo:
 CACHED = {"system_settings", "site_content", "positions", "divisions", "programs", "academic_years", "student_level_codes",
           "announcement_categories", "faq_categories", "faqs", "ticket_categories", "equipment_categories", "home_banners",
           "announcements", "org_members", "org_charts", "calendar_entries", "approval_flows",
-          "team_events", "team_positions", "team_applications", "join_rounds", "recruitment_rounds", "audit_logs"}
+          "team_events", "team_positions", "team_applications", "join_rounds", "recruitment_rounds", "audit_logs", "site_stats"}
 CACHE_SECONDS = 300  # 5 นาที ข้อมูลส่วนตัวที่ต้องเห็นผลทันทีให้ใช้ fresh / fresh_where
 
 
@@ -317,6 +337,10 @@ class CachedRepo:
             return self.inner.set(col, doc_id, data, merge=merge)
         finally:
             self._forget(col)
+
+    def bump(self, col, doc_id, by):
+        """ตัวนับ: ไม่ล้างค่าที่จำไว้ ไม่อย่างนั้นทุกครั้งที่นับจะต้องอ่านใหม่"""
+        return self.inner.bump(col, doc_id, by)
 
     def set_many(self, items):
         items = list(items)
