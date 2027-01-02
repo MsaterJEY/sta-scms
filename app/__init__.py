@@ -24,11 +24,11 @@ OPEN_ENDPOINTS = WEBSITE_ENDPOINTS | {
 
 
 FAILED_PAGE = """<!doctype html><html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>เว็บขัดข้องชั่วคราว</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f5f9f6;color:#123b2b;font-family:Kanit,"Leelawadee UI",Tahoma,sans-serif}
+<title>{{ title }}</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f5f9f6;color:#123b2b;font-family:Kanit,"Leelawadee UI",Tahoma,sans-serif}
 main{max-width:30rem;margin:1rem;padding:2rem;text-align:center;background:#fff;border:1px solid #dce8e1;border-radius:1.25rem}h1{font-size:1.4rem;margin:0 0 .75rem}p{line-height:1.7;margin:.4rem 0}
 small{color:#5d6f66}a{display:inline-block;margin-top:1rem;padding:.6rem 1.4rem;border-radius:.75rem;background:#07553b;color:#fff;text-decoration:none}</style></head>
-<body><main><h1>เว็บขัดข้องชั่วคราว</h1>
-{% if quota %}<p>ระบบจะกลับมาใช้ได้อีกครั้งประมาณ 15:00 น.</p><small lang="en">The site will be back at about 3 pm (Thailand time).</small>
+<body><main><h1>{{ title }}</h1>
+{% if quota %}<p>ระบบจะกลับมาใช้ได้อีกครั้งประมาณ <b>{{ back_th }}</b><br>ข้อมูลและใบสมัครที่ส่งสำเร็จแล้วยังอยู่ครบ</p><small lang="en">The site will be back at about {{ back_en }} (Thailand time).</small>
 {% else %}<p>ระบบทำรายการนี้ไม่สำเร็จ กรุณาลองใหม่อีกครั้ง ถ้ายังไม่ได้ให้แจ้งผู้ดูแลระบบ</p><small lang="en">Something went wrong. Please try again.</small>{% endif %}
 <br><a href="{{ home }}">ลองใหม่</a></main></body></html>"""
 
@@ -139,7 +139,10 @@ def create_app(config_object=Config, **overrides):
         code = 503 if quota else 500
         if "text/html" not in request.headers.get("Accept", "text/html") and "*/*" not in request.headers.get("Accept", ""):
             return {"ok": False, "error": "unavailable"}, code
-        resp = make_response(app.jinja_env.from_string(FAILED_PAGE).render(quota=quota, home="/"), code)
+        back_th, back_en = utils.quota_back()
+        resp = make_response(app.jinja_env.from_string(FAILED_PAGE).render(
+            quota=quota, home="/", back_th=back_th, back_en=back_en,
+            title="ขณะนี้มีผู้ใช้งานจำนวนมาก" if quota else "เกิดข้อผิดพลาด"), code)
         resp.headers["Cache-Control"] = "no-store"
         if quota:
             resp.headers["Retry-After"] = "600"

@@ -722,7 +722,13 @@ with app.app_context():
         app.config["PROPAGATE_EXCEPTIONS"] = False
         check(app.test_client().get("/login").status_code == 200, "pages with remembered data still open when the limit is reached")
         r = adm.get("/app/")
-        check(r.status_code == 503 and "15:00" in r.get_data(as_text=True) and r.headers.get("Retry-After"), "limit reached shows a clear page")
+        from app.utils import parse_dt as _pd, quota_back
+        page = r.get_data(as_text=True)
+        check(r.status_code == 503 and "ขณะนี้มีผู้ใช้งานจำนวนมาก" in page and quota_back()[0] in page and quota_back()[1] in page and r.headers.get("Retry-After"),
+              "limit reached shows a clear page")
+        check([quota_back(_pd(x))[0] for x in ("2027-01-02T19:00", "2027-01-03T14:59", "2027-01-03T15:01", "2027-07-01T10:00")]
+              == ["15:00 น. วันที่ 3 ม.ค. 2570", "15:00 น. วันที่ 3 ม.ค. 2570", "15:00 น. วันที่ 4 ม.ค. 2570", "14:00 น. วันที่ 1 ก.ค. 2570"]
+              and quota_back(_pd("2027-01-02T19:00"))[1] == "3 pm on 3 Jan 2027", "the page tells the right day")
         check(app.test_client().get("/no-such-page").status_code in (404, 503), "unknown page does not crash")
     finally:
         app.config["PROPAGATE_EXCEPTIONS"] = None

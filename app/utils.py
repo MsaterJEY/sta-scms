@@ -9,6 +9,8 @@ from .db import repo
 TZ = ZoneInfo("Asia/Bangkok")
 THAI_MONTHS = ["", "ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."]
 
+EN_MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+
 
 # ---------- เวลา ----------
 def now():
@@ -55,6 +57,14 @@ def thai_date(value, with_time=True):
     if with_time:
         s += f" {dt:%H:%M} น."
     return s
+
+
+def quota_back(at=None):
+    """เวลาที่โควตารายวันของ Firestore เริ่มใหม่ครั้งถัดไป (เที่ยงคืนเวลาแปซิฟิก = 15:00 น. ไทย ช่วงฤดูร้อนของเขา 14:00 น.) คืน (ไทย, อังกฤษ)"""
+    us = (at or now()).astimezone(ZoneInfo("America/Los_Angeles"))
+    t = datetime.combine(us.date() + timedelta(days=1), datetime.min.time(), us.tzinfo).astimezone(TZ)
+    return (f"{t:%H:%M} น. วันที่ {t.day} {THAI_MONTHS[t.month]} {t.year + 543}",
+            f"{t.hour - 12} pm on {t.day} {EN_MONTHS[t.month - 1]} {t.year}")
 
 
 def input_dt(value):
