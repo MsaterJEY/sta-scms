@@ -28,7 +28,7 @@ FAILED_PAGE = """<!doctype html><html lang="th"><head><meta charset="utf-8"><met
 main{max-width:30rem;margin:1rem;padding:2rem;text-align:center;background:#fff;border:1px solid #dce8e1;border-radius:1.25rem}h1{font-size:1.4rem;margin:0 0 .75rem}p{line-height:1.7;margin:.4rem 0}
 small{color:#5d6f66}a{display:inline-block;margin-top:1rem;padding:.6rem 1.4rem;border-radius:.75rem;background:#07553b;color:#fff;text-decoration:none}</style></head>
 <body><main><h1>เว็บขัดข้องชั่วคราว</h1>
-{% if quota %}<p>วันนี้มีการใช้งานเต็มโควตาของฐานข้อมูลแล้ว ข้อมูลทั้งหมดยังอยู่ครบ</p><p>ระบบจะกลับมาใช้ได้เองประมาณ 15:00 น.</p><small lang="en">The site has reached today's database limit and will be back at about 3 pm (Thailand time).</small>
+{% if quota %}<p>ระบบจะกลับมาใช้ได้อีกครั้งประมาณ 15:00 น.</p><small lang="en">The site has reached today's database limit and will be back at about 3 pm (Thailand time).</small>
 {% else %}<p>ระบบทำรายการนี้ไม่สำเร็จ กรุณาลองใหม่อีกครั้ง ถ้ายังไม่ได้ให้แจ้งผู้ดูแลระบบ</p><small lang="en">Something went wrong. Please try again.</small>{% endif %}
 <br><a href="{{ home }}">ลองใหม่</a></main></body></html>"""
 
@@ -83,7 +83,7 @@ def create_app(config_object=Config, **overrides):
         ep = request.endpoint or ""
         unread = 0
         if u:
-            unread = len(repo().where("notifications", user_id=u["id"], is_read=False))
+            unread = repo().count("notifications", user_id=u["id"], is_read=False)
         return {
             "me": u,
             "my_photo": auth.profile_photo_url(u),

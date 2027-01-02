@@ -101,6 +101,13 @@ class LocalRepo:
         """เอกสารที่ค่าในฟิลด์ (เวลาแบบ ISO) ตั้งแต่ value เป็นต้นไป"""
         return [d for d in self.where(col) if (d.get(field) or "") >= value]
 
+    def latest(self, col, field, n):
+        """n เอกสารล่าสุดตามฟิลด์เวลา"""
+        return sorted(self.where(col), key=lambda d: d.get(field) or "", reverse=True)[:n]
+
+    def count(self, col, **eq):
+        return len(self.where(col, **eq))
+
 
 class FirestoreRepo:
     def __init__(self, cred_raw):
@@ -170,12 +177,35 @@ class FirestoreRepo:
 
         return [self._doc(s) for s in self.client.collection(col).where(filter=FieldFilter(field, ">=", value)).stream()]
 
+    def latest(self, col, field, n):
+        """n เอกสารล่าสุดตามฟิลด์เวลา อ่านเฉพาะ n รายการ ไม่อ่านทั้ง collection"""
+        return [self._doc(s) for s in self.client.collection(col).order_by(field, direction="DESCENDING").limit(n).stream()]
+
+    def count(self, col, **eq):
+        """นับจำนวนโดยไม่อ่านเอกสาร (Firestore คิด 1 ครั้งต่อ 1,000 รายการ) ถ้านับไม่ได้จึงอ่านแล้วนับเอง"""
+        from google.cloud.firestore_v1.base_query import FieldFilter
+
+        try:
+            q = self.client.collection(col)
+            for f, v in eq.items():
+                q = q.where(filter=FieldFilter(f, "==", v))
+            return int(q.count(alias="n").get()[0][0].value)
+        except Exception as e:
+            if quota_exceeded(e):
+                raise
+            return len(self.where(col, **eq))
+
 
 # ข้อมูลที่เปลี่ยนไม่บ่อยแต่ทุกหน้าอ่านซ้ำ จำไว้ชั่วคราวเพื่อประหยัดโควตาอ่านของ Firestore (ฟรี 50,000 เอกสารต่อวัน)
 CACHED = {"system_settings", "site_content", "positions", "divisions", "programs", "academic_years", "student_level_codes",
           "announcement_categories", "faq_categories", "faqs", "ticket_categories", "equipment_categories", "home_banners",
-          "announcements", "org_members", "org_charts", "calendar_entries", "approval_flows"}
+          "announcements", "org_members", "org_charts", "calendar_entries", "approval_flows",
+          "team_positions", "team_applications", "audit_logs"}
 CACHE_SECONDS = 60
+# ข้อมูลโครงสร้างที่แทบไม่เปลี่ยนระหว่างปี จำไว้ได้นานกว่า
+STEADY = {"positions", "divisions", "programs", "academic_years", "student_level_codes", "announcement_categories",
+          "faq_categories", "ticket_categories", "equipment_categories", "approval_flows"}
+STEADY_SECONDS = 300
 
 
 def quota_exceeded(e):
@@ -184,9 +214,9 @@ def quota_exceeded(e):
 
 
 class CachedRepo:
-    """ครอบ repo จริง: จำผลอ่านของ CACHED ไว้ CACHE_SECONDS วินาทีในเครื่องเดียวกัน
+    """ครอบ repo จริง: จำผลอ่านของ CACHED ไว้ CACHE_SECONDS วินาที (STEADY_SECONDS สำหรับโครงสร้าง) ในเครื่องเดียวกัน
 
-    - อ่านค่าสดเสมอเมื่อบันทึกข้อมูล (ไม่ใช่ GET) งาน cron และผู้ที่เพิ่งบันทึกไปไม่ถึง CACHE_SECONDS (อาจได้เซิร์ฟเวอร์คนละเครื่อง)
+    - อ่านค่าสดเสมอเมื่อบันทึกข้อมูล (ไม่ใช่ GET) และงาน cron ผู้ที่เพิ่งบันทึกจะไม่ได้ค่าที่จำไว้ก่อนการบันทึกของตน (อาจได้เซิร์ฟเวอร์คนละเครื่อง)
     - เขียนแล้วล้างที่จำไว้ของ collection นั้นทันที
     - โควตาเต็ม: ใช้ค่าเดิมที่เคยอ่านได้ ถ้าไม่มีจึงแจ้งข้อผิดพลาด
     """
@@ -197,9 +227,10 @@ class CachedRepo:
         self.lock = threading.Lock()
 
     @staticmethod
-    def _may_use():
+    def _may_use(col, at):
         return (has_request_context() and request.method in ("GET", "HEAD") and not request.path.startswith("/cron")
-                and time.time() - (session.get("wrote") or 0) > CACHE_SECONDS)
+                and time.time() - at < (STEADY_SECONDS if col in STEADY else CACHE_SECONDS)
+                and at > (session.get("wrote") or 0) + 1)
 
     def _read(self, col, key, load):
         if col not in CACHED:
@@ -207,7 +238,7 @@ class CachedRepo:
         hit = self.store.get((col, key))
         # ในหนึ่งหน้าอ่านเรื่องเดิมครั้งเดียวพอ แม้เป็นผู้ที่เพิ่งบันทึก
         mine = has_request_context() and request.method in ("GET", "HEAD") and hit and hit[0] >= request.environ.setdefault("sta.t0", time.time())
-        if hit and (mine or (self._may_use() and time.time() - hit[0] < CACHE_SECONDS)):
+        if hit and (mine or self._may_use(col, hit[0])):
             return copy.deepcopy(hit[1])
         try:
             value = load()
@@ -235,6 +266,12 @@ class CachedRepo:
 
     def since(self, col, field, value):
         return self.inner.since(col, field, value)
+
+    def latest(self, col, field, n):
+        return self._read(col, ("latest", field, n), lambda: self.inner.latest(col, field, n))
+
+    def count(self, col, **eq):
+        return self.inner.count(col, **eq)
 
     def add(self, col, data):
         try:

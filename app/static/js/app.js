@@ -493,12 +493,22 @@ window.staText = (text, values = {}) => ((window.STA_TEXT || {})[text] || text).
     });
   }
 
-  // ---------- บอกระบบว่ายังใช้งานอยู่ (เฉพาะตอนที่แท็บเปิดให้เห็น) และอัปเดตตัวเลขแจ้งเตือนที่กระดิ่ง ----------
+  // ไม่มีการขยับเมาส์ พิมพ์ หรือเลื่อนหน้าเกิน IDLE_MS = เปิดทิ้งไว้ หยุดเรียกเซิร์ฟเวอร์เองเพื่อประหยัดโควตาฐานข้อมูล
+  const IDLE_MS = 600000;
+  let lastUse = Date.now();
+  const isIdle = () => Date.now() - lastUse > IDLE_MS;
+  ['pointerdown', 'pointermove', 'keydown', 'scroll', 'touchstart'].forEach((t) => addEventListener(t, () => {
+    const back = isIdle();
+    lastUse = Date.now();
+    if (back) document.dispatchEvent(new Event('sta:back'));
+  }, { passive: true, capture: true }));
+
+  // ---------- บอกระบบว่ายังใช้งานอยู่ (เฉพาะตอนที่แท็บเปิดให้เห็นและมีคนใช้) และอัปเดตตัวเลขแจ้งเตือนที่กระดิ่ง ----------
   if (document.body.hasAttribute('data-online')) {
     const PING_MS = 180000;
     let lastPing = Date.now(); let unread = Number(document.querySelector('[data-unread]')?.textContent || 0);
     const ping = async () => {
-      if (document.hidden || Date.now() - lastPing < PING_MS - 1000) return;
+      if (document.hidden || isIdle() || Date.now() - lastPing < PING_MS - 1000) return;
       lastPing = Date.now();
       try {
         const r = await fetch('/api/ping', { method: 'POST', credentials: 'same-origin', headers: { 'X-CSRFToken': csrf } });
@@ -511,12 +521,14 @@ window.staText = (text, values = {}) => ((window.STA_TEXT || {})[text] || text).
     };
     const timer = setInterval(ping, PING_MS);
     document.addEventListener('visibilitychange', ping);
+    document.addEventListener('sta:back', ping);
   }
 
   // เวลาที่อยู่ในระบบ นับต่อทุกวินาทีจากค่าที่เซิร์ฟเวอร์ส่งมา: <span data-elapsed="วินาที"> (รูปแบบเดียวกับ presence.duration)
   if (document.querySelector('[data-elapsed], #onlineList')) {
     const from = new WeakMap();
     setInterval(() => document.querySelectorAll('[data-elapsed]').forEach((el) => {
+      if (el.closest('.is-paused')) return;
       if (!from.has(el)) from.set(el, Date.now() - Number(el.dataset.elapsed) * 1000 - 1000);
       const n = Math.floor((Date.now() - from.get(el)) / 1000);
       const h = Math.floor(n / 3600); const m = Math.floor(n / 60) % 60; const s = n % 60;
@@ -528,15 +540,22 @@ window.staText = (text, values = {}) => ((window.STA_TEXT || {})[text] || text).
   const auto = document.querySelector('[data-refresh][id]');
   if (auto) {
     const id = auto.id;
-    setInterval(async () => {
-      if (document.hidden) return;
+    const every = Number(auto.dataset.refresh) * 1000;
+    let lastLoad = Date.now();
+    const reload = async () => {
+      if (document.hidden || Date.now() - lastLoad < every - 1000) return;
+      if (isIdle()) { document.getElementById(id)?.classList.add('is-paused'); return; }
+      lastLoad = Date.now();
       try {
-        const r = await fetch(location.href, { credentials: 'same-origin' });
+        const r = await fetch(location.href, { credentials: 'same-origin', headers: { 'X-Refresh': '1' } });
         if (!r.ok || r.redirected) return;
         const fresh = new DOMParser().parseFromString(await r.text(), 'text/html').getElementById(id);
         if (fresh) document.getElementById(id)?.replaceWith(fresh);
       } catch (e) { /* รอบหน้าลองใหม่ */ }
-    }, Number(auto.dataset.refresh) * 1000);
+    };
+    setInterval(reload, every);
+    document.addEventListener('visibilitychange', reload);
+    document.addEventListener('sta:back', reload);
   }
 
   window.postJSON =(url, data) => fetch(url, {

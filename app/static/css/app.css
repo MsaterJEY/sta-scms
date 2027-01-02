@@ -845,6 +845,8 @@ main[aria-busy="true"] .card, main[aria-busy="true"] .accordion { opacity: .55; 
 
 /* ผู้ใช้ที่ออนไลน์ */
 .online-dot { display: inline-block; flex: none; width: .65rem; height: .65rem; border-radius: 50%; background: #c3ccc6; }
+.refresh-paused { display: none; color: var(--sta-text); }
+.is-paused .refresh-paused { display: inline; }
 .online-stay { font-weight: 400; color: var(--sta-text); font-variant-numeric: tabular-nums; margin-right: .9rem; }
 @media (max-width: 575.98px) { .online-stay { display: block; margin-right: 0; font-size: .8rem; } }
 .online-dot.is-on { background: #2fa866; box-shadow: 0 0 0 .2rem rgba(47, 168, 102, .18); }

@@ -154,7 +154,7 @@ def admins():
 @permission_required("admin.manage")
 def online():
     """บัญชีที่กำลังใช้งาน และที่ใช้งานใน 24 ชั่วโมง พร้อมระดับสิทธิ์ (ไม่เก็บว่าเปิดหน้าไหน)"""
-    rows = presence.recent()
+    rows = presence.recent(reuse=request.headers.get("X-Refresh") == "1")
     counts = {"online": sum(1 for r in rows if r["online"]), "day": len(rows)}
     q, level, show = ((request.args.get(k) or "").strip() for k in ("q", "level", "show"))
     levels = [x for x in presence.LEVELS if any(r["level"] == x for r in rows)]
@@ -646,8 +646,11 @@ def permissions():
 
 
 # ---------- Audit ----------
-def _audit_items(args):
-    items = repo().all("audit_logs")
+AUDIT_LATEST = 300
+
+
+def _audit_items(args, everything=True):
+    items = repo().all("audit_logs") if everything else repo().latest("audit_logs", "at", AUDIT_LATEST)
     q = (args.get("q") or "").strip()
     if q:
         items = [a for a in items if q in (a.get("action") or "") or q in (a.get("actor_name") or "")
@@ -658,7 +661,8 @@ def _audit_items(args):
 @bp.route("/audit")
 @permission_required("audit.view")
 def audit_log():
-    return render_template("admin/audit.html", items=_audit_items(request.args)[:300], args=request.args)
+    return render_template("admin/audit.html", items=_audit_items(request.args, request.args.get("all") == "1")[:300],
+                           args=request.args, latest=AUDIT_LATEST)
 
 
 @dataset("audit")

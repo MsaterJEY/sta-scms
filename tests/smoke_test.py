@@ -648,7 +648,7 @@ with app.app_context():
         def __getattr__(self, name):
             fn = getattr(real, name)
             def call(col, *a, **k):
-                if name in ("get", "where", "all", "since"):
+                if name in ("get", "where", "all", "since", "latest", "count"):
                     if self.broken:
                         raise ResourceExhausted("quota")
                     reads.append(col)
@@ -672,6 +672,17 @@ with app.app_context():
         with app.test_request_context("/", method="POST"):
             reads.clear(); repo().get("site_content", "home_hero")
             check(reads == ["site_content"], "saving always works on fresh data")
+        adm.get("/admin/online"); n0 = len(reads)
+        reads.clear(); adm.get("/admin/online", headers={"X-Refresh": "1"})
+        check(reads.count("users") == 1 and "presence" in reads, "auto refresh of the online page does not re-read everyone")
+        for i in range(3):
+            repo().add("audit_logs", {"action": f"old.action{i}", "at": "2020-01-01T00:00:00+07:00", "actor_name": "x"})
+        from app.views import admin as _ad
+        keep, _ad.AUDIT_LATEST = _ad.AUDIT_LATEST, 5
+        check("old.action1" not in adm.get("/admin/audit?q=old.action").get_data(as_text=True)
+              and "old.action1" in adm.get("/admin/audit?q=old.action&all=1").get_data(as_text=True), "audit page reads the latest rows, all rows on request")
+        _ad.AUDIT_LATEST = keep
+        check(repo().count("audit_logs", action="old.action1") == 1, "count without loading")
         slow.broken = True
         app.config["PROPAGATE_EXCEPTIONS"] = False
         check(app.test_client().get("/login").status_code == 200, "pages with remembered data still open when the limit is reached")

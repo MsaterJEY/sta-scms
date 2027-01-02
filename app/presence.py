@@ -59,7 +59,7 @@ def ping():
     if not uid:
         return jsonify(ok=False), 401
     _save(uid)
-    return jsonify(ok=True, unread=len(repo().where("notifications", user_id=uid, is_read=False)))
+    return jsonify(ok=True, unread=repo().count("notifications", user_id=uid, is_read=False))
 
 
 def level_of(user, holdings):
@@ -84,19 +84,35 @@ def duration(seconds):
     return (f"{h} ชม. " if h else "") + (f"{m} นาที " if h or m else "") + (f"{s:02d}" if h or m else str(s)) + " วินาที"
 
 
-def recent():
-    """บัญชีที่ใช้งานใน 24 ชั่วโมง ล่าสุดขึ้นก่อน"""
+_people = {}  # ชื่อ ตำแหน่ง ระดับ ของแต่ละบัญชี ใช้ซ้ำเฉพาะรอบอัปเดตอัตโนมัติ เพื่อไม่อ่านข้อมูลทุกคนใหม่ทุกรอบ
+PEOPLE_SECONDS = 900
+
+
+def _person(uid, reuse):
+    hit = _people.get(uid)
+    t = now().timestamp()
+    if reuse and hit and t - hit[0] < PEOPLE_SECONDS:
+        return hit[1]
+    u = repo().get("users", uid)
+    info = None
+    if u and u.get("status") == "ACTIVE":
+        holdings = user_holdings(uid)
+        info = {"id": uid, "name": display_name(u), "code": u.get("student_code") or u.get("email") or "",
+                "level": level_of(u, holdings), "positions": [h["position"].get("name") or "" for h in holdings]}
+    _people[uid] = (t, info)
+    return info
+
+
+def recent(reuse=False):
+    """บัญชีที่ใช้งานใน 24 ชั่วโมง ล่าสุดขึ้นก่อน (reuse: รอบอัปเดตอัตโนมัติ ใช้ชื่อและตำแหน่งที่อ่านไว้แล้ว)"""
     t = now()
     rows = []
     for p in repo().since("presence", "last_seen", to_iso(t - timedelta(hours=HISTORY_HOURS))):
-        u = repo().get("users", p["id"])
-        if not u or u.get("status") != "ACTIVE":
+        who = _person(p["id"], reuse)
+        if not who:
             continue
-        holdings = user_holdings(u["id"])
         secs = max(0, int((t - parse_dt(p["last_seen"])).total_seconds()))
         stay = max(0, int((t - (parse_dt(p.get("since")) or parse_dt(p["last_seen"]))).total_seconds()))
-        rows.append({"id": u["id"], "name": display_name(u), "code": u.get("student_code") or u.get("email") or "",
-                     "level": level_of(u, holdings), "positions": [h["position"].get("name") or "" for h in holdings],
-                     "last_seen": p["last_seen"], "ago": ago(secs), "online": secs < ONLINE_MINUTES * 60,
+        rows.append({**who, "last_seen": p["last_seen"], "ago": ago(secs), "online": secs < ONLINE_MINUTES * 60,
                      "stay": stay, "stay_text": duration(stay)})
     return sorted(rows, key=lambda r: r["last_seen"], reverse=True)
