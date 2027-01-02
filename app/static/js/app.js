@@ -502,7 +502,7 @@ window.staText = (text, values = {}) => ((window.STA_TEXT || {})[text] || text).
   }
 
   // ไม่มีการขยับเมาส์ พิมพ์ หรือเลื่อนหน้าเกิน IDLE_MS = เปิดทิ้งไว้ หยุดเรียกเซิร์ฟเวอร์เองเพื่อประหยัดโควตาฐานข้อมูล
-  const IDLE_MS = 600000;
+  const IDLE_MS = 300000;
   let lastUse = Date.now();
   const isIdle = () => Date.now() - lastUse > IDLE_MS;
   ['pointerdown', 'pointermove', 'keydown', 'scroll', 'touchstart'].forEach((t) => addEventListener(t, () => {
@@ -513,7 +513,7 @@ window.staText = (text, values = {}) => ((window.STA_TEXT || {})[text] || text).
 
   // ---------- บอกระบบว่ายังใช้งานอยู่ (เฉพาะตอนที่แท็บเปิดให้เห็นและมีคนใช้) และอัปเดตตัวเลขแจ้งเตือนที่กระดิ่ง ----------
   if (document.body.hasAttribute('data-online')) {
-    const PING_MS = 180000;
+    const PING_MS = 300000; // ทุก 5 นาที (ONLINE_MINUTES ใน presence.py ต้องมากกว่านี้)
     let lastPing = Date.now(); let unread = Number(document.querySelector('[data-unread]')?.textContent || 0);
     const ping = async () => {
       if (document.hidden || isIdle() || Date.now() - lastPing < PING_MS - 1000) return;
@@ -527,7 +527,7 @@ window.staText = (text, values = {}) => ((window.STA_TEXT || {})[text] || text).
         unread = d.unread;
       } catch (e) { /* เครือข่ายหลุดชั่วคราว รอบหน้าลองใหม่ */ }
     };
-    const timer = setInterval(ping, PING_MS);
+    const timer = setInterval(ping, 30000); // แค่เช็กในเครื่องว่าครบเวลาหรือยัง ไม่ได้เรียกเซิร์ฟเวอร์ทุกครั้ง
     document.addEventListener('visibilitychange', ping);
     document.addEventListener('sta:back', ping);
   }

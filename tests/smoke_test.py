@@ -736,16 +736,17 @@ with app.app_context():
     check(repo().get("presence", onl_id) and set(repo().get("presence", onl_id)) == {"id", "since", "last_seen"}, "opening a page stores times only")
     from app import presence as _pr
     ago_iso = lambda **k: (now() - timedelta(**k)).isoformat()
+    ago_ts = lambda **k: int((now() - timedelta(**k)).timestamp())
     with app.test_request_context():
-        repo().set("presence", onl_id, {"since": ago_iso(minutes=12), "last_seen": ago_iso(minutes=3)})
+        from flask import session as _ses
+        _ses.update(since=ago_iso(minutes=12), seen=ago_ts(minutes=7))
         _pr._save(onl_id)
         row = next(x for x in _pr.recent() if x["id"] == onl_id)
         check(719 <= row["stay"] <= 725 and row["online"], "time in the system keeps counting while in use")
-        repo().set("presence", onl_id, {"since": ago_iso(hours=2), "last_seen": ago_iso(minutes=6)})
+        _ses.update(since=ago_iso(hours=2), seen=ago_ts(minutes=9))
         _pr._save(onl_id)
-        check(next(x for x in _pr.recent() if x["id"] == onl_id)["stay"] < 5, "time restarts after being away over 5 minutes")
+        check(next(x for x in _pr.recent() if x["id"] == onl_id)["stay"] < 5, "time restarts after being away over 8 minutes")
         repo().set("presence", onl_id, {"last_seen": ago_iso(minutes=2)})
-        _pr._save(onl_id)
         check(119 <= next(x for x in _pr.recent() if x["id"] == onl_id)["stay"] <= 125, "older records without a start time still work")
     check([_pr.duration(n) for n in (7, 725, 3725)] == ["7 วินาที", "12 นาที 05 วินาที", "1 ชม. 2 นาที 05 วินาที"], "duration wording")
     page = get_ok(admin, "/admin/online").get_data(as_text=True)

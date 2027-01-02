@@ -2,7 +2,8 @@
 
 - collection presence รหัสเอกสาร = user_id, {since, last_seen}
 - since = เวลาที่เริ่มใช้งานครั้งนี้ เริ่มนับใหม่เมื่อหายไปเกิน ONLINE_MINUTES หรือออกจากระบบ
-- บันทึกเมื่อเปิดหน้าเว็บ (ไม่ถี่กว่า TOUCH_SECONDS) และจากเบราว์เซอร์ทุก 3 นาทีขณะที่แท็บเปิดให้เห็นอยู่ (app.js)
+- บันทึกเมื่อเปิดหน้าเว็บ (ไม่ถี่กว่า TOUCH_SECONDS) และจากเบราว์เซอร์ทุก 5 นาทีขณะที่แท็บเปิดให้เห็นและมีคนใช้อยู่ (app.js)
+- เวลาเริ่มและเวลาล่าสุดจำไว้ใน session ด้วย จึงบันทึกได้โดยไม่ต้องอ่านฐานข้อมูลก่อน (ใช้หลายเครื่องพร้อมกันจะนับแยกตามเครื่อง)
 - ถือว่าออนไลน์เมื่อใช้งานภายใน ONLINE_MINUTES ออกจากระบบแล้วหายทันที
 """
 from datetime import timedelta
@@ -15,7 +16,7 @@ from .services import display_name
 from .utils import now, now_iso, parse_dt, to_iso
 
 bp = Blueprint("presence", __name__)
-ONLINE_MINUTES = 5
+ONLINE_MINUTES = 8  # ต้องมากกว่า TOUCH_SECONDS + รอบแจ้งของเบราว์เซอร์ (PING_MS ใน app.js)
 TOUCH_SECONDS = 120
 HISTORY_HOURS = 24
 
@@ -29,11 +30,11 @@ LEVELS = {
 
 
 def _save(uid):
-    old = repo().get("presence", uid) or {}
-    last = parse_dt(old.get("last_seen"))
-    here = last and now() - last < timedelta(minutes=ONLINE_MINUTES)
-    repo().set("presence", uid, {"since": (old.get("since") or old["last_seen"]) if here else now_iso(), "last_seen": now_iso()})
-    session["seen"] = int(now().timestamp())
+    t = int(now().timestamp())
+    if not session.get("since") or t - int(session.get("seen") or 0) >= ONLINE_MINUTES * 60:
+        session["since"] = now_iso()
+    session["seen"] = t
+    repo().set("presence", uid, {"since": session["since"], "last_seen": now_iso()})
 
 
 def touch():
